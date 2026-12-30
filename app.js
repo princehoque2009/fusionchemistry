@@ -62,7 +62,7 @@ function viewImage(src){
 }
 document.addEventListener("click",e=>{const i=e.target.closest("img[data-view]");if(i)viewImage(i.src);});
 
-$("openLogin").onclick=()=>{ $("loginModal").classList.remove("hidden"); };
+$("openLogin").onclick=()=>{ if(auth.currentUser){$("portal").scrollIntoView();return;} $("loginModal").classList.remove("hidden"); };
 $("closeModal").onclick=()=> $("loginModal").classList.add("hidden");
 $("modalGo").onclick=()=> $("loginModal").classList.add("hidden");
 
@@ -173,7 +173,19 @@ $("liveForm").addEventListener("submit",async e=>{const form=e.currentTarget;
 watchPublic();
 window.appReady=true;
 
+// Show sign-in prompts only to visitors who are not signed in.
+function showAuthState(user){
+ $("openLogin").textContent=user?"আমার অ্যাকাউন্ট":"লগইন / রেজিস্ট্রেশন";
+ $("openLogin").classList.remove("hidden");
+ document.querySelector('nav a[href="#portal"]').textContent=user?"আমার পোর্টাল":"শিক্ষার্থী লগইন";
+ document.querySelector("#admission .section-title p").classList.toggle("hidden",!!user);
+ document.querySelector("#admission .notice").classList.toggle("hidden",!!user);
+ $("authLoading").classList.add("hidden");
+ if(user)$("loginModal").classList.add("hidden");
+}
+
 onAuthStateChanged(auth,async user=>{
+ showAuthState(user);
  currentUser=user; isAdmin=false;
  stopUser();stopUser=()=>{};
  $("paymentFormBox")?.remove();
