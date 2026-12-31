@@ -32,3 +32,6 @@
 
 /* Payment instructions and office cash option */
 .payment-number-box{background:#eff9ff;border:1px solid #cfe8f8;border-radius:10px;padding:10px 14px;margin:12px 0}.payment-number-box p{margin:5px 0}.payment-number-box strong{color:#087fbd;font-size:18px;letter-spacing:.4px}
+
+/* Login popup */
+.auth-card{max-width:420px;max-height:90vh;overflow-y:auto}.auth-tabs{display:flex;gap:8px;margin:20px 0 14px}.auth-tabs .btn{flex:1}.auth-card .auth-grid{grid-template-columns:1fr}

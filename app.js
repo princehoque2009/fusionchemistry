@@ -2,6 +2,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/fireba
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, sendEmailVerification, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
 import { getFirestore, doc, setDoc, getDoc, addDoc, collection, query, where, getDocs, updateDoc, serverTimestamp, runTransaction, orderBy, limit, onSnapshot, deleteDoc } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 
+import { initProfile } from "./profile.js";
+
 // Firebase Web configuration supplied for Fusion Chemistry Care.
 const firebaseConfig = {
   apiKey: "AIzaSyAGXyC_NdP86qpYci_ckZVMYVOBPqlYK4Y",
@@ -62,9 +64,20 @@ function viewImage(src){
 }
 document.addEventListener("click",e=>{const i=e.target.closest("img[data-view]");if(i)viewImage(i.src);});
 
-$("openLogin").onclick=()=>{ if(auth.currentUser){$("portal").scrollIntoView();return;} $("loginModal").classList.remove("hidden"); };
+$("openLogin").onclick=()=>{ if(auth.currentUser){openProfile();return;} openAuth("login"); };
 $("closeModal").onclick=()=> $("loginModal").classList.add("hidden");
-$("modalGo").onclick=()=> $("loginModal").classList.add("hidden");
+function openAuth(mode){
+ $("loginForm").classList.toggle("hidden",mode!=="login");
+ $("signupForm").classList.toggle("hidden",mode!=="signup");
+ document.querySelectorAll("[data-auth]").forEach(b=>b.classList.toggle("outline",b.dataset.auth!==mode));
+ $("authMessage").textContent="";
+ $("loginModal").classList.remove("hidden");
+ $(mode+"Form").elements[0].focus();
+}
+document.querySelectorAll("[data-auth]").forEach(b=>b.onclick=()=>openAuth(b.dataset.auth));
+document.addEventListener("keydown",e=>{if(e.key==="Escape")$("loginModal").classList.add("hidden");});
+// The portal section is hidden from visitors, so its links open the login popup instead.
+document.addEventListener("click",e=>{if(!auth.currentUser&&e.target.closest('a[href="#portal"]')){e.preventDefault();openAuth("login");}});
 
 $("signupForm").addEventListener("submit",async e=>{const form=e.currentTarget;
  e.preventDefault(); const f=new FormData(e.currentTarget);
@@ -99,7 +112,7 @@ $("forgotBtn").onclick=async()=>{
 
 $("admissionForm").addEventListener("submit",async e=>{
  e.preventDefault();
- if(!auth.currentUser){message("admissionMessage","আবেদন করতে আগে লগইন করুন।",true);$("portal").scrollIntoView();return;}
+ if(!auth.currentUser){message("admissionMessage","আবেদন করতে আগে লগইন করুন।",true);openAuth("login");return;}
  const form=e.currentTarget, f=new FormData(form), photo=f.get("photo"), submitBtn=form.querySelector('button[type="submit"]');
  if(!photo || !photo.size){message("admissionMessage","শিক্ষার্থীর ছবি নির্বাচন করুন।",true);return;}
  if(!["image/jpeg","image/png","image/webp"].includes(photo.type)){message("admissionMessage","শুধু JPG, PNG অথবা WEBP ছবি আপলোড করুন।",true);return;}
@@ -173,6 +186,8 @@ $("liveForm").addEventListener("submit",async e=>{const form=e.currentTarget;
 watchPublic();
 window.appReady=true;
 
+const openProfile=initProfile({auth,db,compressImage});
+
 // Show sign-in prompts only to visitors who are not signed in.
 function showAuthState(user){
  $("openLogin").textContent=user?"আমার অ্যাকাউন্ট":"লগইন / রেজিস্ট্রেশন";
@@ -180,7 +195,7 @@ function showAuthState(user){
  document.querySelector('nav a[href="#portal"]').textContent=user?"আমার পোর্টাল":"শিক্ষার্থী লগইন";
  document.querySelector("#admission .section-title p").classList.toggle("hidden",!!user);
  document.querySelector("#admission .notice").classList.toggle("hidden",!!user);
- $("authLoading").classList.add("hidden");
+ $("portal").classList.toggle("hidden",!user);
  if(user)$("loginModal").classList.add("hidden");
 }
 
@@ -212,7 +227,7 @@ onAuthStateChanged(auth,async user=>{
   if(currentUser!==user)return;
   stopUser=isAdmin?watchAdmin():watchStudent();
   if(publicSnaps)renderPublic(publicSnaps);
-  $("portal").scrollIntoView();
+  if(location.hash==="#portal")$("portal").scrollIntoView();
  }catch(err){toast(friendly(err));}
 });
 
