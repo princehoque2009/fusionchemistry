@@ -29,7 +29,7 @@ const CSS = `
 .pf{max-width:1120px;margin:auto;padding:28px 26px 60px;font-family:inherit}
 .pf *{box-sizing:border-box}.pf h2,.pf h3,.pf p{margin:0}.pf button,.pf input,.pf select,.pf textarea{font:inherit}.pf button{cursor:pointer}.pf button:disabled{opacity:.52;cursor:not-allowed}
 .pf button:focus-visible,.pf input:focus-visible,.pf select:focus-visible,.pf textarea:focus-visible{outline:3px solid #55b8ed;outline-offset:2px}
-.pf-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}.pf-header h2{font-size:26px;line-height:1.2}.pf-kicker{color:#087fbd;font-size:11px;font-weight:800;letter-spacing:1.8px;text-transform:uppercase}
+.pf-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}.pf-header h2{font-size:26px;line-height:1.2}.pf-header-actions{display:flex;gap:8px;flex-shrink:0;align-items:center}.pf-header-actions button{white-space:nowrap}.pf-home-short{display:none}.pf-kicker{color:#087fbd;font-size:11px;font-weight:800;letter-spacing:1.8px;text-transform:uppercase}
 .pf-back,.pf-action,.pf-secondary,.pf-danger{border:1px solid #d8e4ef;border-radius:11px;padding:10px 15px;background:white;color:#315471;font-weight:700;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:7px;text-align:center}
 .pf-action{background:#087fbd;color:white;border-color:#087fbd}.pf-action:hover:not(:disabled){background:#096ca2}.pf-danger{color:#b42318;border-color:#f4c9c5;background:#fff}.pf-secondary:hover:not(:disabled),.pf-back:hover:not(:disabled){background:#eaf7ff}
 .pf-layout{display:grid;grid-template-columns:minmax(260px,320px) minmax(0,1fr);gap:22px;align-items:start}.pf-side{display:grid;gap:16px;position:sticky;top:16px}
@@ -48,7 +48,7 @@ const CSS = `
 .pf-setting{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:15px 0;border-bottom:1px solid #edf1f6}.pf-setting:last-child{border:0;padding-bottom:0}.pf-setting strong{display:block}.pf-setting p{overflow-wrap:anywhere}.pf-setting>div{min-width:0}.pf-setting button{flex-shrink:0}.pf-uid{font-family:monospace;font-size:12px}.pf-tag{display:inline-flex;align-items:center;border-radius:100px;padding:3px 9px;background:#eaf7ff;color:#087fbd;font-size:12px;font-weight:700}
 .pf [hidden],.pf .hidden{display:none!important}
 @media(max-width:760px){.pf{padding:16px 14px 104px}.pf-header{position:sticky;top:0;z-index:4;background:#f4f7fb;padding:10px 0;margin-top:-10px}.pf-main{scroll-margin-top:84px}.pf-layout{grid-template-columns:1fr;gap:14px}.pf-side{position:static;gap:12px}.pf-nav{display:flex;overflow-x:auto;gap:3px;position:fixed;bottom:10px;left:12px;right:12px;z-index:5;box-shadow:0 6px 30px #173b6430}.pf-nav button{flex:1;white-space:nowrap;justify-content:center;padding:11px 8px;font-size:13px}.pf-nav button span{display:none}.pf-header h2{font-size:22px}.pf-header .pf-back{font-size:12px;padding:9px 11px}.pf-heading{padding:17px 16px}.pf-content{padding:15px 16px}.pf-identity{padding-bottom:16px}.pf-heading h3{font-size:20px}.pf-form-footer{bottom:79px}.pf-main{gap:12px}}
-@media(max-width:420px){.pf-fields,.pf-facts{grid-template-columns:1fr;gap:12px}.pf-setting{align-items:flex-start}.pf-heading{align-items:flex-start}.pf-form-footer{flex-wrap:wrap}.pf-form-footer p{flex-basis:100%}.pf-form-footer button{flex:1}.pf-photo-actions{gap:6px}}
+.pf-logout{font-weight:800;background:#fff3f2;border-color:#f1c5c0}.pf-logout:hover:not(:disabled){background:#ffe6e3}\n@media(max-width:760px){.pf-header-actions{gap:6px}.pf-header-actions button{padding:8px 10px;font-size:12px;min-height:40px}.pf-home-long{display:none}.pf-home-short{display:inline}.pf-header .pf-kicker{font-size:9px;letter-spacing:.5px}}\n@media(max-width:420px){.pf-header h2{font-size:19px}.pf-header{gap:6px}.pf-header-actions{gap:4px}.pf-header-actions button{padding:7px 8px}.pf-fields,.pf-facts{grid-template-columns:1fr;gap:12px}.pf-setting{align-items:flex-start}.pf-heading{align-items:flex-start}.pf-form-footer{flex-wrap:wrap}.pf-form-footer p{flex-basis:100%}.pf-form-footer button{flex:1}.pf-photo-actions{gap:6px}}
 `;
 
 function card(title, subtitle, content, actions = "") {
@@ -64,7 +64,7 @@ export function initProfile({auth, db, compressImage}) {
   view.setAttribute("role","dialog"); view.setAttribute("aria-modal","true");
   view.setAttribute("aria-labelledby","pfPageTitle"); view.tabIndex = -1;
   view.innerHTML = `<div class="pf">
-    <header class="pf-header"><div><p class="pf-kicker">FUSION CHEMISTRY CARE · STUDENT PORTAL</p><h2 id="pfPageTitle">আমার অ্যাকাউন্ট</h2></div><button type="button" class="pf-back" data-act="close">← হোমে ফিরুন</button></header>
+    <header class="pf-header"><div><p class="pf-kicker">FUSION CHEMISTRY CARE · STUDENT PORTAL</p><h2 id="pfPageTitle">আমার অ্যাকাউন্ট</h2></div><div class="pf-header-actions"><button type="button" class="pf-back" data-act="close" aria-label="হোমে ফিরুন">← <span class="pf-home-long">হোমে ফিরুন</span><span class="pf-home-short">হোম</span></button><button type="button" class="pf-danger pf-logout" data-act="logout">লগআউট</button></div></header>
     <div class="pf-layout">
       <aside class="pf-side">
         <section class="pf-card pf-identity">
