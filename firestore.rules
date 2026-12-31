@@ -25,6 +25,16 @@ service cloud.firestore {
       // Student profile fields are created at registration; only admins may alter them.
       allow update, delete: if isAdmin();
     }
+    match /profiles/{uid} {
+      allow read: if isSelf(uid) || isAdmin();
+      allow create, update: if isSelf(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.keys().hasOnly(['uid','updatedAt','photo','name','phone','dob','blood','school','college','className','group','board','examYear','guardianPhone','address','goal','bio'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 200
+        && request.resource.data.photo is string
+        && request.resource.data.photo.size() <= 100000;
+    }
     match /admissions/{id} {
       allow create: if signedIn()
         && request.resource.data.uid == request.auth.uid
