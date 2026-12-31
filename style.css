@@ -74,3 +74,16 @@
 @media(max-width:620px){#portal:has(#adminArea:not(.hidden)){padding:35px 8px}#portal:has(#adminArea:not(.hidden))>.panel{padding:10px}.adm{padding:10px;margin:12px 0 0;border-radius:12px}.adm-header{padding:17px 14px;align-items:flex-start}.adm-header h2{font-size:23px}.adm-header p{font-size:12px}.adm-kicker{font-size:9px;letter-spacing:.5px}.adm-nav{margin:12px 0}.adm-nav button{flex:0 0 auto;padding:10px}.adm-metric{padding:12px}.adm-metric strong{font-size:23px}.adm-two{grid-template-columns:1fr}.adm-heading{padding:15px 13px}.adm-heading h3{font-size:18px}.adm-body,.adm-filters{padding:13px}.adm-filters label{max-width:none;flex-basis:100%}.adm-fee-form{grid-template-columns:1fr}.adm .admin-content-grid{grid-template-columns:1fr}.adm-content-counts{grid-template-columns:repeat(2,minmax(0,1fr))}.adm-dialog dl{grid-template-columns:1fr}.adm-inline-total{gap:10px;padding:12px 13px}.adm-warning{margin:12px 13px!important}.adm-header .adm-btn{font-size:11px!important;padding:8px}.adm-table table{min-width:620px}}
 
 #portal:has(#adminArea:not(.hidden)),.adm{scroll-margin-top:86px}
+
+/* Admin student detail: private saved profile, photo and grouped information */
+.adm-saved-profile{border:1px solid #dce8f3;background:#f8fbfe;border-radius:14px;padding:16px;margin-bottom:20px;min-width:0}
+.adm-student-profile-head{display:grid;grid-template-columns:142px minmax(0,1fr);align-items:center;gap:20px;padding-bottom:16px;border-bottom:1px solid #e0eaf3}
+.adm-pfp-wrap{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
+.adm-student-pfp{width:132px;height:132px;object-fit:cover;border-radius:16px;border:3px solid white;box-shadow:0 3px 14px #173b641c;background:#e6f3fd;display:block}
+.adm-pfp-initial{display:grid;place-items:center;color:#087fbd;font-size:40px;font-weight:800}.adm-pfp-zoom{min-height:34px;padding:6px 10px;font-size:12px!important}
+.adm-student-profile-meta h3{font-size:23px;margin:7px 0;overflow-wrap:anywhere}.adm-student-profile-meta .adm-muted{margin:4px 0}.adm-student-profile-meta .adm-progress{width:min(100%,240px);height:8px;margin:9px 0 4px}
+.adm-student-profile-section{padding-top:12px}.adm-student-profile-section h4{font-size:16px;color:#153b5d}.adm-student-profile-section dl{margin:0 0 7px!important}
+.adm-pfp-expanded{grid-template-columns:1fr}.adm-pfp-expanded .adm-student-pfp{width:min(100%,380px);height:auto;aspect-ratio:1;object-fit:contain;background:#e6eef6}.adm-pfp-expanded .adm-student-profile-meta{text-align:center}.adm-pfp-expanded .adm-progress{margin:9px auto 4px}
+.adm-profile-empty{padding:12px 4px}.adm-profile-empty .adm-actions{margin-top:9px}
+@media(max-width:480px){.adm-saved-profile{padding:12px}.adm-student-profile-head{grid-template-columns:100px minmax(0,1fr);gap:12px}.adm-student-pfp{width:94px;height:94px;border-radius:12px}.adm-student-profile-meta h3{font-size:19px}.adm-pfp-expanded{grid-template-columns:1fr}.adm-pfp-expanded .adm-student-pfp{width:min(100%,320px);height:auto}.adm-student-profile-section dl{grid-template-columns:1fr}}
+.adm-dialog>.adm-heading{position:sticky;top:0;background:#fff;z-index:3}

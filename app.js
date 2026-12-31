@@ -226,7 +226,7 @@ $("liveForm").addEventListener("submit",async e=>{const form=e.currentTarget;
  e.preventDefault();try{adminOnly();const f=new FormData(e.currentTarget),url=safeUrl(f.get("url"));if(!url)throw new Error("সঠিক https ক্লাস লিংক দিন।");await addDoc(collection(db,"liveClasses"),{title:String(f.get("title")).trim(),date:String(f.get("date")),url,details:String(f.get("details")||"").trim(),createdAt:serverTimestamp(),createdBy:currentUser.uid});form.reset();message("contentMessage","লাইভ ক্লাস প্রকাশ হয়েছে।");}catch(err){message("contentMessage",friendly(err),true);}
 });
 const openProfile=initProfile({auth,db,compressImage});
-const adminUI=initAdminDashboard({root:$("adminArea"),onAdmission:reviewAdmission,onPayment:reviewPayment,onProfile:openProfile,onNotify:toast});
+const adminUI=initAdminDashboard({root:$("adminArea"),onAdmission:reviewAdmission,onPayment:reviewPayment,onProfile:openProfile,onStudentProfile:readAdminStudentProfile,onNotify:toast});
 watchPublic();
 window.appReady=true;
 
@@ -342,6 +342,14 @@ function watchAdmin(){
  const stopCore=live(["students","admissions","paymentSubmissions","fees"].map(c=>collection(db,c)),snaps=>{latest=snaps;show();},
   err=>{if(!stopped&&currentUser===owner&&isAdmin)adminUI.error(friendly(err));});
  return ()=>{stopped=true;stopRoles();stopCore();};
+}
+// Read only the student profile explicitly opened by the signed-in administrator.
+async function readAdminStudentProfile(uid){
+ adminOnly();const owner=currentUser;
+ if(!uid||typeof uid!=="string")throw new Error("Invalid student");
+ const snap=await getDoc(doc(db,"profiles",uid));
+ if(currentUser!==owner||!isAdmin)throw Object.assign(new Error("Admin session ended"),{code:"permission-denied"});
+ return snap.exists()?snap.data():null;
 }
 async function reviewAdmission(id,approve){
  try{
