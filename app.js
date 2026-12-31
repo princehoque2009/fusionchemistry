@@ -65,34 +65,74 @@ function viewImage(src){
 document.addEventListener("click",e=>{const i=e.target.closest("img[data-view]");if(i)viewImage(i.src);});
 
 $("openLogin").onclick=()=>{ if(auth.currentUser){openProfile();return;} openAuth("login"); };
-$("closeModal").onclick=()=> $("loginModal").classList.add("hidden");
+let authOpener=null, authOldOverflow="", authBusy=false;
+function resetAuthPasswords(){
+ document.querySelectorAll("[data-toggle-password]").forEach(b=>{const input=$(b.dataset.togglePassword);input.type="password";b.textContent="দেখুন";b.setAttribute("aria-pressed","false");b.setAttribute("aria-label","পাসওয়ার্ড দেখুন");});
+}
+function closeAuth(){
+ if($("loginModal").classList.contains("hidden"))return;
+ $("loginModal").classList.add("hidden");document.body.style.overflow=authOldOverflow;resetAuthPasswords();
+ if(authOpener?.isConnected)authOpener.focus();authOpener=null;
+}
+function setAuthBusy(busy){
+ authBusy=busy;
+ $("authPanel").querySelectorAll('button[type="submit"],[data-auth],#forgotBtn').forEach(b=>b.disabled=busy);
+ $("authPanel").setAttribute("aria-busy",String(busy));
+ for(const form of [$("loginForm"),$("signupForm")]){
+  const submit=form.querySelector('button[type="submit"]');
+  if(busy&&!submit.dataset.label){submit.dataset.label=submit.innerHTML;submit.textContent="একটু অপেক্ষা করুন…";}
+  if(!busy&&submit.dataset.label){submit.innerHTML=submit.dataset.label;delete submit.dataset.label;}
+ }
+}
+$("closeModal").onclick=()=>{if(!authBusy)closeAuth();};
 function openAuth(mode){
+ if(authBusy)return;
+ const modal=$("loginModal"), opening=modal.classList.contains("hidden");resetAuthPasswords();
+ if(opening){authOpener=document.activeElement;authOldOverflow=document.body.style.overflow;document.body.style.overflow="hidden";}
  $("loginForm").classList.toggle("hidden",mode!=="login");
  $("signupForm").classList.toggle("hidden",mode!=="signup");
- document.querySelectorAll("[data-auth]").forEach(b=>b.classList.toggle("outline",b.dataset.auth!==mode));
+ document.querySelectorAll(".auth-tabs [data-auth]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.auth===mode)));
+ $("authTitle").textContent=mode==="login"?"স্বাগতম!":"নতুন অ্যাকাউন্ট";
+ $("authSubtitle").textContent=mode==="login"?"আপনার অ্যাকাউন্টে প্রবেশ করুন।":"Fusion Chemistry Care-এ আপনার শিক্ষাযাত্রা শুরু করুন।";
  $("authMessage").textContent="";
- $("loginModal").classList.remove("hidden");
- $(mode+"Form").elements[0].focus();
+ modal.classList.remove("hidden");
+ $(mode+"Form").elements[0].focus({preventScroll:true});
 }
 document.querySelectorAll("[data-auth]").forEach(b=>b.onclick=()=>openAuth(b.dataset.auth));
-document.addEventListener("keydown",e=>{if(e.key==="Escape")$("loginModal").classList.add("hidden");});
+document.querySelectorAll("[data-toggle-password]").forEach(b=>b.onclick=()=>{
+ const input=$(b.dataset.togglePassword),show=input.type==="password";
+ input.type=show?"text":"password";b.textContent=show?"লুকান":"দেখুন";b.setAttribute("aria-pressed",String(show));b.setAttribute("aria-label",show?"পাসওয়ার্ড লুকান":"পাসওয়ার্ড দেখুন");
+});
+$("loginModal").addEventListener("click",e=>{if(e.target===$("loginModal")&&!authBusy)closeAuth();});
+document.addEventListener("keydown",e=>{
+ if($("loginModal").classList.contains("hidden"))return;
+ if(e.key==="Escape"&&!authBusy){closeAuth();return;}
+ if(e.key==="Tab"){
+  const focusable=[...$("loginModal").querySelectorAll("button:not(:disabled),input:not(:disabled)")].filter(x=>x.getClientRects().length);
+  if(!focusable.length)return;
+  if(e.shiftKey&&document.activeElement===focusable[0]){e.preventDefault();focusable.at(-1).focus();}
+  if(!e.shiftKey&&document.activeElement===focusable.at(-1)){e.preventDefault();focusable[0].focus();}
+ }
+});
 // The portal section is hidden from visitors, so its links open the login popup instead.
 document.addEventListener("click",e=>{if(!auth.currentUser&&e.target.closest('a[href="#portal"]')){e.preventDefault();openAuth("login");}});
 
 $("signupForm").addEventListener("submit",async e=>{const form=e.currentTarget;
- e.preventDefault(); const f=new FormData(e.currentTarget);
+ e.preventDefault(); if(authBusy)return;const f=new FormData(e.currentTarget);setAuthBusy(true);
  try{
   const email=String(f.get("email")).trim().toLowerCase();
   const cred=await createUserWithEmailAndPassword(auth,email,f.get("password"));
   await setDoc(doc(db,"students",cred.user.uid),{uid:cred.user.uid,name:f.get("name").trim(),email,phone:f.get("phone").trim(),createdAt:serverTimestamp(),status:"active"});
   message("authMessage","অ্যাকাউন্ট তৈরি হয়েছে। এখন ভর্তি আবেদন জমা দিতে পারবেন।");
   form.reset();
- }catch(err){message("authMessage",friendly(err),true);}
+ }catch(err){const msg=friendly(err);message("authMessage",msg,true);if($("loginModal").classList.contains("hidden"))toast(msg);}
+ finally{setAuthBusy(false);}
 });
 $("loginForm").addEventListener("submit",async e=>{const form=e.currentTarget;
- e.preventDefault();const f=new FormData(e.currentTarget);
+ e.preventDefault();if(authBusy)return;const f=new FormData(e.currentTarget);setAuthBusy(true);
  try{await signInWithEmailAndPassword(auth,String(f.get("email")).trim().toLowerCase(),f.get("password"));message("authMessage","লগইন সফল হয়েছে।");}
  catch(err){message("authMessage",friendly(err),true);}
+ finally{setAuthBusy(false);}
 });
 $("logoutBtn").onclick=()=>signOut(auth);
 // Visitors only ever see plain Bangla messages; technical details go to the browser console.
@@ -196,7 +236,7 @@ function showAuthState(user){
  document.querySelector("#admission .section-title p").classList.toggle("hidden",!!user);
  document.querySelector("#admission .notice").classList.toggle("hidden",!!user);
  $("portal").classList.toggle("hidden",!user);
- if(user)$("loginModal").classList.add("hidden");
+ if(user)closeAuth();
 }
 
 onAuthStateChanged(auth,async user=>{
