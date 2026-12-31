@@ -78,12 +78,61 @@
   <div id="userPanel" class="hidden">
    <div class="user-head"><div><span class="eyebrow">SIGNED IN</span><h3 id="welcomeName">স্বাগতম</h3><p id="userEmail"></p></div><button class="btn outline" id="logoutBtn">লগআউট</button></div>
    <p id="verifyBox" class="notice hidden">অ্যাডমিন প্যানেল চালু করতে আপনার ইমেইলে পাঠানো লিংকে ক্লিক করুন (Spam ফোল্ডারও দেখুন), তারপর লগআউট করে আবার লগইন করুন।</p>
-   <div id="adminArea" class="hidden">
-    <h3>অ্যাডমিন ড্যাশবোর্ড</h3>
-    <div class="admin-grid">
-     <form id="feeForm" class="subpanel"><h4>শিক্ষার্থীর মাসিক বেতন নির্ধারণ</h4><label>শিক্ষার্থীর UID<input name="uid" required placeholder="Firebase student UID"></label><label>মাস (YYYY-MM)<input name="month" required type="month"></label><label>নির্ধারিত বেতন (টাকা)<input name="amount" type="number" min="1" required></label><button class="btn full">বেতন নির্ধারণ / আপডেট</button></form>
-     <div class="subpanel"><h4>জমা হওয়া পেমেন্ট আবেদন</h4><div id="paymentQueue" class="stack"><p class="muted">লোড হচ্ছে...</p></div></div>
+   <div id="adminArea" class="hidden adm">
+    <header class="adm-header"><div><div class="adm-kicker">FUSION CHEMISTRY CARE / ADMIN</div><h2>অ্যাডমিন ড্যাশবোর্ড</h2><p>শিক্ষার্থী, ভর্তি, বেতন ও ওয়েবসাইট পরিচালনা করুন।</p></div><button type="button" class="adm-btn ghost" id="adminProfileBtn">আমার প্রোফাইল</button></header>
+    <div id="adminStatus" class="adm-status" role="status" aria-live="polite">ডেটা লোড হচ্ছে…</div>
+    <nav class="adm-nav" aria-label="অ্যাডমিন মেনু">
+     <button type="button" data-admin-tab="overview" aria-current="page">ওভারভিউ</button>
+     <button type="button" data-admin-tab="admissions">ভর্তি <span id="adminAdmissionBadge">0</span></button>
+     <button type="button" data-admin-tab="students">শিক্ষার্থী</button>
+     <button type="button" data-admin-tab="fees">বেতন</button>
+     <button type="button" data-admin-tab="payments">পেমেন্ট <span id="adminPaymentBadge">0</span></button>
+     <button type="button" data-admin-tab="content">ওয়েবসাইট</button>
+    </nav>
+    <div data-admin-panel="overview" class="adm-panel">
+     <div id="adminMetrics" class="adm-metrics"></div>
+     <div class="adm-two">
+      <section class="adm-card"><div class="adm-heading"><div><h3>আজকের কাজ</h3><p>যাচাইয়ের অপেক্ষায় থাকা আবেদন</p></div></div><div id="adminTasks" class="adm-body"></div></section>
+      <section class="adm-card"><div class="adm-heading"><div><h3>এই মাসের বেতনের হিসাব</h3><p id="adminMonthLabel"></p></div><button class="adm-btn ghost" type="button" data-admin-tab="fees">সব বেতন</button></div><div id="adminMonthSummary" class="adm-body"></div></section>
+     </div>
+     <section class="adm-card"><div class="adm-heading"><div><h3>সাম্প্রতিক কার্যক্রম</h3><p>সাম্প্রতিক ভর্তি ও পেমেন্ট আবেদন</p></div></div><div id="adminActivityList" class="adm-body"></div></section>
     </div>
+    <div data-admin-panel="admissions" class="adm-panel hidden">
+     <section class="adm-card"><div class="adm-heading"><div><h3>ভর্তি আবেদন</h3><p>বিস্তারিত দেখুন, যাচাই করুন এবং সিদ্ধান্ত নিন।</p></div><span id="adminAdmissionCount" class="adm-count"></span></div>
+      <div class="adm-filters"><label>খুঁজুন<input id="adminAdmissionSearch" type="search" placeholder="নাম, মোবাইল, আবেদন নম্বর"></label><label>অবস্থা<select id="adminAdmissionFilter"><option value="pending">যাচাই অপেক্ষমাণ</option><option value="all">সব আবেদন</option><option value="approved">অনুমোদিত</option><option value="rejected">বাতিল</option></select></label></div>
+      <div id="admissionQueue" class="adm-table table-wrap"></div>
+     </section>
+    </div>
+    <div data-admin-panel="students" class="adm-panel hidden">
+     <section class="adm-card"><div class="adm-heading"><div><h3>শিক্ষার্থী তালিকা</h3><p>শিক্ষার্থীর তথ্য, ভর্তি ইতিহাস ও বেতন দেখুন।</p></div><span id="adminStudentCount" class="adm-count"></span></div>
+      <div class="adm-filters"><label>শিক্ষার্থী খুঁজুন<input id="adminStudentSearch" type="search" placeholder="নাম, ইমেইল, মোবাইল বা UID"></label></div>
+      <div id="studentList" class="adm-table table-wrap"></div>
+     </section>
+    </div>
+    <div data-admin-panel="fees" class="adm-panel hidden">
+     <section class="adm-card"><div class="adm-heading"><div><h3>মাসিক বেতন নির্ধারণ</h3><p>তালিকা থেকে শিক্ষার্থী বেছে নিন, UID কপি করতে হবে না।</p></div></div>
+      <form id="feeForm" class="adm-body adm-fee-form">
+       <label>শিক্ষার্থী<select name="uid" id="adminFeeStudent" required><option value="">শিক্ষার্থী নির্বাচন করুন</option></select></label>
+       <label>মাস<input name="month" required type="month" id="adminFeeMonth"></label>
+       <label>নির্ধারিত বেতন (৳)<input name="amount" type="number" min="1" required placeholder="1000"></label>
+       <button class="adm-btn primary" type="submit">বেতন সংরক্ষণ</button>
+       <p class="adm-muted" id="adminFeeHint" aria-live="polite"></p>
+      </form>
+     </section>
+     <section class="adm-card"><div class="adm-heading"><div><h3>বেতন রেকর্ড ও বকেয়া</h3><p>মাস ও শিক্ষার্থীর ভিত্তিতে হিসাব দেখুন।</p></div><span id="adminFeeCount" class="adm-count"></span></div>
+      <div class="adm-filters"><label>শিক্ষার্থী খুঁজুন<input id="adminFeeSearch" type="search" placeholder="নাম, ইমেইল বা UID"></label><label>মাস<input id="adminFeeFilterMonth" type="month"></label><label>অবস্থা<select id="adminFeeFilterStatus"><option value="all">সব</option><option value="due">বকেয়া</option><option value="paid">পরিশোধিত</option></select></label><button type="button" class="adm-btn ghost" id="adminClearFeeMonth">সব মাস</button></div>
+      <div id="adminFeeTotals" class="adm-inline-total"></div><div id="adminFeeTable" class="adm-table table-wrap"></div>
+     </section>
+    </div>
+    <div data-admin-panel="payments" class="adm-panel hidden">
+     <section class="adm-card"><div class="adm-heading"><div><h3>পেমেন্ট যাচাই ও ইতিহাস</h3><p>প্রেরক, ট্রানজ্যাকশন আইডি ও রসিদসহ সব আবেদন।</p></div><span id="adminPaymentCount" class="adm-count"></span></div>
+      <p class="adm-warning">অনুমোদনের আগে বিকাশ/নগদ অ্যাকাউন্টে টাকা পাওয়া গেছে কি না অথবা অফিসে নগদ গ্রহণ নিশ্চিত করুন।</p>
+      <div class="adm-filters"><label>খুঁজুন<input id="adminPaymentSearch" type="search" placeholder="নাম, UID, TrxID, রসিদ"></label><label>অবস্থা<select id="adminPaymentFilter"><option value="pending">যাচাই অপেক্ষমাণ</option><option value="all">সব পেমেন্ট</option><option value="approved">অনুমোদিত</option><option value="rejected">বাতিল</option></select></label><label>মাধ্যম<select id="adminPaymentMethod"><option value="all">সব মাধ্যম</option><option value="bKash">বিকাশ</option><option value="Nagad">নগদ</option><option value="Office Cash">অফিসে নগদ</option></select></label></div>
+      <div id="paymentQueue" class="adm-table table-wrap"></div>
+     </section>
+    </div>
+    <div data-admin-panel="content" class="adm-panel hidden">
+     <section class="adm-card"><div class="adm-heading"><div><h3>ওয়েবসাইট পরিচালনা</h3><p>নোটিশ, খবর, গ্যালারি ও লাইভ ক্লাস যোগ করুন।</p></div></div><div id="adminContentCounts" class="adm-body adm-content-counts"></div></section>
     <div class="admin-content-grid">
      <form id="noticeForm" class="subpanel"><h4>নতুন নোটিশ প্রকাশ</h4><label>শিরোনাম<input name="title" required maxlength="140"></label><label>বিস্তারিত<textarea name="body" rows="3" required></textarea></label><button class="btn full">নোটিশ প্রকাশ</button></form>
      <form id="newsForm" class="subpanel"><h4>স্ক্রলিং নিউজ যোগ</h4><label>খবর / ঘোষণা<input name="title" required maxlength="180"></label><button class="btn full">নিউজ প্রকাশ</button></form>
@@ -92,8 +141,10 @@
      <form id="liveForm" class="subpanel"><h4>লাইভ ক্লাসের সময়সূচি</h4><label>ক্লাসের নাম<input name="title" required></label><label>তারিখ ও সময়<input name="date" type="datetime-local" required></label><label>ক্লাস লিংক (Google Meet/Zoom)<input name="url" type="url" required></label><label>বিবরণ<input name="details"></label><button class="btn full">লাইভ ক্লাস প্রকাশ</button></form>
     </div>
     <p id="contentMessage" class="message" aria-live="polite"></p>
-    <h4>ভর্তি আবেদনসমূহ</h4><div id="admissionQueue" class="table-wrap"></div>
-    <h4>শিক্ষার্থী তালিকা</h4><div id="studentList" class="table-wrap"></div>
+
+     <section class="adm-card"><div class="adm-heading"><div><h3>প্রকাশিত কনটেন্ট</h3><p>সম্প্রতি প্রকাশিত কনটেন্ট দেখুন ও পরিচালনা করুন।</p></div></div><div id="adminPublishedList" class="adm-body"></div></section>
+    </div>
+    <dialog id="adminDetailDialog" class="adm-dialog" aria-labelledby="adminDetailTitle"><div class="adm-heading"><div><h3 id="adminDetailTitle">বিস্তারিত</h3><p id="adminDetailSubtitle"></p></div><button type="button" class="adm-btn ghost" id="adminCloseDetail">বন্ধ করুন ×</button></div><div id="adminDetailBody" class="adm-body"></div></dialog>
    </div>
    <div id="studentArea" class="hidden">
     <h3>আমার ড্যাশবোর্ড</h3>

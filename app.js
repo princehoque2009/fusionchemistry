@@ -3,6 +3,7 @@ import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, si
 import { getFirestore, doc, setDoc, getDoc, addDoc, collection, query, where, getDocs, updateDoc, serverTimestamp, runTransaction, orderBy, limit, onSnapshot, deleteDoc } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 
 import { initProfile } from "./profile.js";
+import { initAdminDashboard } from "./admin.js";
 
 // Firebase Web configuration supplied for Fusion Chemistry Care.
 const firebaseConfig = {
@@ -64,7 +65,7 @@ function viewImage(src){
 }
 document.addEventListener("click",e=>{const i=e.target.closest("img[data-view]");if(i)viewImage(i.src);});
 
-$("openLogin").onclick=()=>{ if(auth.currentUser){openProfile();return;} openAuth("login"); };
+$("openLogin").onclick=()=>{ if(auth.currentUser){if(isAdmin)$("portal").scrollIntoView();else openProfile();return;} openAuth("login"); };
 let authOpener=null, authOldOverflow="", authBusy=false;
 function resetAuthPasswords(){
  document.querySelectorAll("[data-toggle-password]").forEach(b=>{const input=$(b.dataset.togglePassword);input.type="password";b.textContent="দেখুন";b.setAttribute("aria-pressed","false");b.setAttribute("aria-label","পাসওয়ার্ড দেখুন");});
@@ -195,6 +196,7 @@ document.addEventListener("click",async e=>{
 });
 function renderPublic(snaps){
  publicSnaps=snaps;const [ns,news,photos,videos,lives]=snaps;
+ if(isAdmin)adminUI.setPublished(snaps.map(s=>s.docs.map(d=>({...d.data(),id:d.id}))));
   const n=ns.docs.map(d=>({id:d.id,...d.data()}));
   $("publicNotices").innerHTML=n.length?n.map(x=>`<article class="public-item"><b>${esc(x.title)}</b><p>${esc(x.body||"")}</p><small>${x.createdAt?.toDate?.().toLocaleDateString("bn-BD")||""}</small>${delBtn("notices",x.id)}</article>`).join(""):"এখনো কোনো নোটিশ প্রকাশ করা হয়নি।";
   const items=news.docs.map(d=>({id:d.id,...d.data()}));
@@ -223,10 +225,10 @@ $("videoForm").addEventListener("submit",async e=>{const form=e.currentTarget;
 $("liveForm").addEventListener("submit",async e=>{const form=e.currentTarget;
  e.preventDefault();try{adminOnly();const f=new FormData(e.currentTarget),url=safeUrl(f.get("url"));if(!url)throw new Error("সঠিক https ক্লাস লিংক দিন।");await addDoc(collection(db,"liveClasses"),{title:String(f.get("title")).trim(),date:String(f.get("date")),url,details:String(f.get("details")||"").trim(),createdAt:serverTimestamp(),createdBy:currentUser.uid});form.reset();message("contentMessage","লাইভ ক্লাস প্রকাশ হয়েছে।");}catch(err){message("contentMessage",friendly(err),true);}
 });
+const openProfile=initProfile({auth,db,compressImage});
+const adminUI=initAdminDashboard({root:$("adminArea"),onAdmission:reviewAdmission,onPayment:reviewPayment,onProfile:openProfile,onNotify:toast});
 watchPublic();
 window.appReady=true;
-
-const openProfile=initProfile({auth,db,compressImage});
 
 // Show sign-in prompts only to visitors who are not signed in.
 function showAuthState(user){
@@ -243,6 +245,7 @@ onAuthStateChanged(auth,async user=>{
  showAuthState(user);
  currentUser=user; isAdmin=false;
  stopUser();stopUser=()=>{};
+ $("adminArea").classList.add("hidden");$("studentArea").classList.add("hidden");adminUI.clear();
  $("paymentFormBox")?.remove();
  $("verifyBox").classList.add("hidden");
  ["studentList","admissionQueue","paymentQueue","myAdmission","myFees","myPayments"].forEach(id=>$(id).innerHTML="");
@@ -251,17 +254,20 @@ onAuthStateChanged(auth,async user=>{
  $("authPanel").classList.add("hidden");$("userPanel").classList.remove("hidden");$("authMessage").textContent="";
  $("userEmail").textContent=user.email||"";
  try{
-  const s=await getDoc(doc(db,"students",user.uid));
+  const s=await getDoc(doc(db,"students",user.uid));if(currentUser!==user)return;
   $("welcomeName").textContent="স্বাগতম, "+(s.exists()?s.data().name:(user.email||"শিক্ষার্থী"));
-  const a=await getDoc(doc(db,"admins",user.uid));isAdmin=a.exists()&&a.data().active===true;
+  const a=await getDoc(doc(db,"admins",user.uid));if(currentUser!==user)return;isAdmin=a.exists()&&a.data().active===true;
   if(!isAdmin&&user.email===ADMIN_EMAIL){
-   await user.reload();
-   if(user.emailVerified){await user.getIdToken(true);isAdmin=true;}
+   await user.reload();if(currentUser!==user)return;
+   if(user.emailVerified){await user.getIdToken(true);if(currentUser!==user)return;isAdmin=true;}
    else{
     $("verifyBox").classList.remove("hidden");
     try{await sendEmailVerification(user);}catch(err){console.error(err);}
    }
   }
+  if(currentUser!==user)return;
+  $("openLogin").textContent=isAdmin?"অ্যাডমিন প্যানেল":"আমার অ্যাকাউন্ট";
+  document.querySelector('nav a[href="#portal"]').textContent=isAdmin?"অ্যাডমিন পোর্টাল":"আমার পোর্টাল";
   $("adminArea").classList.toggle("hidden",!isAdmin);
   $("studentArea").classList.toggle("hidden",isAdmin);
   if(currentUser!==user)return;
@@ -320,26 +326,38 @@ function showPaymentForm(feeId,fee){
 }
 
 function watchAdmin(){
- return live(["students","admissions","paymentSubmissions"].map(c=>collection(db,c)),renderAdmin,e=>toast(friendly(e)));
+ const owner=currentUser,adminUids=new Set([owner.uid]);
+ let latest=null,stopped=false;
+ const show=()=>{
+  if(stopped||currentUser!==owner||!isAdmin||!latest)return;
+  const records=latest.map(s=>s.docs.map(d=>({...d.data(),id:d.id})));
+  records[0]=records[0].filter(s=>!adminUids.has(s.uid||s.id)&&s.email!==ADMIN_EMAIL);
+  adminUI.setRecordData(records);
+ };
+ // An inability to list optional admin-role records must not block the core dashboard.
+ const stopRoles=onSnapshot(collection(db,"admins"),snap=>{
+  if(stopped)return;adminUids.clear();adminUids.add(owner.uid);
+  snap.docs.forEach(d=>{if(d.data().active===true)adminUids.add(d.id);});show();
+ },err=>console.warn("Admin list unavailable",err.code||err.message));
+ const stopCore=live(["students","admissions","paymentSubmissions","fees"].map(c=>collection(db,c)),snaps=>{latest=snaps;show();},
+  err=>{if(!stopped&&currentUser===owner&&isAdmin)adminUI.error(friendly(err));});
+ return ()=>{stopped=true;stopRoles();stopCore();};
 }
-function renderAdmin([studentsSnap,adSnap,paySnap]){
- const students=studentsSnap.docs.map(d=>({id:d.id,...d.data()}));
- $("studentList").innerHTML=students.length?table(["নাম","ইমেইল","মোবাইল","Student UID"],students.map(s=>[s.name,s.email,s.phone,s.uid])):"কোনো শিক্ষার্থী নেই।";
- const ads=adSnap.docs.map(d=>({id:d.id,...d.data()}));
- $("admissionQueue").innerHTML=ads.length?`<table><thead><tr><th>ছবি</th><th>নাম</th><th>কোর্স</th><th>শিক্ষাবর্ষ</th><th>আবেদন নম্বর</th><th>মোবাইল</th><th>অবস্থা</th><th>অ্যাকশন</th></tr></thead><tbody>${ads.map(a=>`<tr><td>${a.photoData||a.photoUrl?`<img src="${esc(imageSrc(a.photoData||a.photoUrl))}" alt="" data-view style="width:48px;height:48px;object-fit:cover;cursor:pointer">`:"—"}</td><td>${esc(a.fullName)}</td><td>${esc(a.course)}</td><td>${esc(a.academicYear||"—")}</td><td>${esc(a.applicationNo||a.id)}</td><td>${esc(a.phone)}</td><td>${esc(statusBn(a.status))}</td><td>${a.status==="pending"?`<button class="btn small" data-admit="${a.id}">অনুমোদন</button> <button class="btn small outline" data-reject-admission="${a.id}">বাতিল</button>`:"—"}</td></tr>`).join("")}</tbody></table>`:"কোনো ভর্তি আবেদন নেই।";
- $("admissionQueue").querySelectorAll("[data-admit]").forEach(b=>b.onclick=async()=>{try{await updateDoc(doc(db,"admissions",b.dataset.admit),{status:"approved",reviewedAt:serverTimestamp(),reviewedBy:currentUser.uid});toast("ভর্তি আবেদন অনুমোদিত হয়েছে।");}catch(e){toast(friendly(e));}});
- $("admissionQueue").querySelectorAll("[data-reject-admission]").forEach(b=>b.onclick=async()=>{if(!confirm("এই ভর্তি আবেদনটি বাতিল করবেন?"))return;try{await updateDoc(doc(db,"admissions",b.dataset.rejectAdmission),{status:"rejected",reviewedAt:serverTimestamp(),reviewedBy:currentUser.uid});toast("ভর্তি আবেদন বাতিল হয়েছে।");}catch(e){toast(friendly(e));}});
- const allPays=paySnap.docs.map(d=>({id:d.id,...d.data()}));
- const trxKey=p=>String(p.trxId||"").trim().toUpperCase();
- const isRepeat=p=>trxKey(p)&&allPays.some(o=>o.id!==p.id&&o.status!=="rejected"&&trxKey(o)===trxKey(p));
- const pays=allPays.filter(p=>p.status==="pending");
- $("paymentQueue").innerHTML=pays.length?pays.map(p=>`<div class="queue-item"><b>${money(p.amount)} • ${esc(p.method==="Office Cash"?"অফিসে নগদ":p.method)}</b><br>মাস: ${esc(p.month)}<br>${p.method==="Office Cash"?"জমার ধরন: অফিসে সরাসরি নগদ":"প্রেরক: "+esc(p.senderPhone)+"<br>TrxID: <b>"+esc(p.trxId)+"</b>"}<br>Student UID: ${esc(p.uid)}<br>${isRepeat(p)?`<b style="color:#b42318">⚠️ এই TrxID আগেও জমা হয়েছে। ভালোভাবে যাচাই করুন।</b><br>`:""}<button class="btn small" data-approve="${p.id}">অনুমোদন</button><button class="btn small outline" data-reject="${p.id}">বাতিল</button></div>`).join(""):"যাচাইয়ের অপেক্ষায় কোনো পেমেন্ট নেই।";
- $("paymentQueue").querySelectorAll("[data-approve]").forEach(b=>b.onclick=()=>reviewPayment(b.dataset.approve,true));
- $("paymentQueue").querySelectorAll("[data-reject]").forEach(b=>b.onclick=()=>reviewPayment(b.dataset.reject,false));
+async function reviewAdmission(id,approve){
+ try{
+  adminOnly();const reviewer=currentUser.uid;
+  await runTransaction(db,async tx=>{
+   const ref=doc(db,"admissions",id), snap=await tx.get(ref);
+   if(!snap.exists()||snap.data().status!=="pending")throw new Error("আবেদনটি আগেই যাচাই করা হয়েছে।");
+   tx.update(ref,{status:approve?"approved":"rejected",reviewedAt:serverTimestamp(),reviewedBy:reviewer});
+  });
+  toast(approve?"ভর্তি আবেদন অনুমোদিত হয়েছে।":"ভর্তি আবেদন বাতিল হয়েছে।");return true;
+ }catch(err){toast(friendly(err));return false;}
 }
 function table(headers,rows){return `<table><thead><tr>${headers.map(h=>`<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;}
 async function reviewPayment(paymentId,approve){
  try{
+  adminOnly();const reviewer=currentUser.uid;
   await runTransaction(db,async tx=>{
    const pRef=doc(db,"paymentSubmissions",paymentId),pSnap=await tx.get(pRef);
    if(!pSnap.exists()||pSnap.data().status!=="pending")throw new Error("এই পেমেন্টটি আগে থেকেই যাচাই করা হয়েছে।");
@@ -351,18 +369,29 @@ async function reviewPayment(paymentId,approve){
    if(!(Number(p.amount)>0))throw new Error("পেমেন্টের পরিমাণ সঠিক নয়।");
    if(approve){const next=Number(f.paidAmount||0)+Number(p.amount);if(next>Number(f.amount))throw new Error("মোট জমা নির্ধারিত বেতনের বেশি হয়ে যাবে।");tx.update(fRef,{paidAmount:next,updatedAt:serverTimestamp()});}
    const receiptNo=approve?`FCC-${Date.now().toString(36).toUpperCase()}`:"";
-   tx.update(pRef,{status:approve?"approved":"rejected",reviewedAt:serverTimestamp(),reviewedBy:currentUser.uid,...(approve?{receiptNo}:{})});
-   if(approve){const receiptRef=doc(collection(db,"receipts"));tx.set(receiptRef,{paymentId,receiptNo,uid:p.uid,feeId:p.feeId,month:p.month,amount:p.amount,method:p.method,trxId:p.trxId||"",senderPhone:p.senderPhone||"",approvedBy:currentUser.uid,createdAt:serverTimestamp()});}
+   tx.update(pRef,{status:approve?"approved":"rejected",reviewedAt:serverTimestamp(),reviewedBy:reviewer,...(approve?{receiptNo}:{})});
+   if(approve){const receiptRef=doc(collection(db,"receipts"));tx.set(receiptRef,{paymentId,receiptNo,uid:p.uid,feeId:p.feeId,month:p.month,amount:p.amount,method:p.method,trxId:p.trxId||"",senderPhone:p.senderPhone||"",approvedBy:reviewer,createdAt:serverTimestamp()});}
   });
-  toast(approve?"পেমেন্ট অনুমোদিত; বেতন হিসাব আপডেট হয়েছে।":"পেমেন্ট আবেদন বাতিল হয়েছে।");
- }catch(e){toast(friendly(e));}
+  toast(approve?"পেমেন্ট অনুমোদিত; বেতন হিসাব আপডেট হয়েছে।":"পেমেন্ট আবেদন বাতিল হয়েছে।");return true;
+ }catch(e){toast(friendly(e));return false;}
 }
-$("feeForm").addEventListener("submit",async e=>{const form=e.currentTarget;
- e.preventDefault();const f=new FormData(e.currentTarget);try{
-  const uid=f.get("uid").trim(),month=f.get("month"),amount=Number(f.get("amount"));
-  const student=await getDoc(doc(db,"students",uid));if(!student.exists())throw new Error("এই UID-এর শিক্ষার্থী পাওয়া যায়নি।");
-  const feeId=uid+"_"+month.replace("-","");const ref=doc(db,"fees",feeId);const old=await getDoc(ref);
-  await setDoc(ref,{uid,month,amount,paidAmount:old.exists()?Number(old.data().paidAmount||0):0,updatedAt:serverTimestamp(),createdBy:currentUser.uid});
-  toast("শিক্ষার্থীর বেতন নির্ধারণ হয়েছে।");form.reset();
+$("feeForm").addEventListener("submit",async e=>{
+ e.preventDefault();const form=e.currentTarget,submit=form.querySelector('button[type="submit"]');
+ if(submit.disabled)return;submit.disabled=true;
+ try{
+  adminOnly();const reviewer=currentUser.uid,f=new FormData(form);
+  const uid=String(f.get("uid")||"").trim(),month=String(f.get("month")||""),amount=Number(f.get("amount"));
+  if(!uid||!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||!Number.isFinite(amount)||amount<1)throw new Error("শিক্ষার্থী, মাস ও সঠিক বেতন নির্বাচন করুন।");
+  const feeId=uid+"_"+month.replace("-",""),ref=doc(db,"fees",feeId),studentRef=doc(db,"students",uid);
+  await runTransaction(db,async tx=>{
+   const student=await tx.get(studentRef),old=await tx.get(ref);
+   if(!student.exists())throw new Error("এই শিক্ষার্থী পাওয়া যায়নি।");
+   const paid=old.exists()?Number(old.data().paidAmount||0):0;
+   if(amount<paid)throw new Error("নির্ধারিত বেতন ইতিমধ্যে পরিশোধিত অর্থের চেয়ে কম হতে পারে না।");
+   tx.set(ref,{uid,month,amount,paidAmount:paid,updatedAt:serverTimestamp(),createdBy:old.exists()?(old.data().createdBy||reviewer):reviewer});
+  });
+  toast("শিক্ষার্থীর বেতন নির্ধারণ হয়েছে।");
+  form.elements.amount.value="";
  }catch(err){toast(friendly(err));}
+ finally{submit.disabled=false;}
 });

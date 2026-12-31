@@ -1,0 +1,170 @@
+// The admin dashboard is a presentation layer. All writes remain in app.js and Firestore rules.
+const escapeHtml = (v="") => String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const e=escapeHtml;
+const num=v=>Number.isFinite(Number(v))?Number(v):0;
+const amount=v=>"৳"+num(v).toLocaleString("en-US",{maximumFractionDigits:2});
+const statusLabel=s=>s==="approved"?"অনুমোদিত":s==="rejected"?"বাতিল":s==="pending"?"অপেক্ষমাণ":s==="paid"?"পরিশোধিত":s==="due"?"বকেয়া":"অজানা";
+const badge=s=>`<span class="adm-badge ${["approved","rejected","pending","paid","due"].includes(s)?s:""}">${statusLabel(s)}</span>`;
+const method=p=>p==="Office Cash"?"অফিসে নগদ":p==="bKash"?"বিকাশ":p==="Nagad"?"নগদ":p||"—";
+const ms=v=>v?.toMillis?.()??(v?.seconds!=null?v.seconds*1000:typeof v==="string"?Date.parse(v)||0:0);
+const date=v=>ms(v)?new Date(ms(v)).toLocaleString("bn-BD",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Dhaka"}):"—";
+const recent=(a,b)=>ms(b.createdAt)-ms(a.createdAt);
+const due=f=>Math.max(0,num(f.amount)-num(f.paidAmount));
+const monthBD=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Dhaka",year:"numeric",month:"2-digit"}).formatToParts(new Date()).filter(x=>x.type==="year"||x.type==="month").sort((a,b)=>a.type==="year"?-1:1).map(x=>x.value).join("-");
+const matches=(term,values)=>String(term||"").trim().toLocaleLowerCase().split(/\s+/).filter(Boolean).every(q=>values.some(v=>String(v??"").toLocaleLowerCase().includes(q)));
+const empty=(label="কোনো তথ্য পাওয়া যায়নি।")=>`<p class="adm-empty">${e(label)}</p>`;
+const table=(headers,rows)=>rows.length?`<table><thead><tr>${headers.map(h=>`<th scope="col">${e(h)}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`:empty();
+const shown=(n,total)=>`${n.toLocaleString("bn-BD")} / ${total.toLocaleString("bn-BD")}`;
+const photoSrc=v=>typeof v==="string" && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v)?v:typeof v==="string"&&/^https:\/\//i.test(v)?v:"";
+const btn=(label,act,id,kind="ghost",extra="")=>`<button type="button" class="adm-btn ${kind}" data-admin-action="${act}" data-record="${e(id)}" ${extra}>${label}</button>`;
+const facts=items=>`<dl>${items.map(([label,value])=>`<div><dt>${e(label)}</dt><dd>${e(value||"—")}</dd></div>`).join("")}</dl>`;
+
+export function initAdminDashboard({root,onAdmission,onPayment,onProfile,onNotify}) {
+  const $=id=>root.querySelector("#"+id);
+  const todayMonth=monthBD();
+  let data={students:[],admissions:[],payments:[],fees:[]},published=[],ready=false,active="overview",loadingRecords=new Set(),authVersion=0;
+  const studentId=s=>s.uid||s.id;
+  const studentFor=uid=>data.students.find(s=>studentId(s)===uid);
+  const studentName=uid=>studentFor(uid)?.name||"নাম পাওয়া যায়নি";
+  const studentSearch=uid=>{const s=studentFor(uid)||{};return [uid,s.name,s.email,s.phone];};
+  const feeFor=uid=>data.fees.filter(f=>f.uid===uid);
+  const statusMsg=(text="",error=false)=>{$("adminStatus").textContent=text;$("adminStatus").classList.toggle("error",error);};
+  function tab(name,scroll=true){
+    if(!["overview","admissions","students","fees","payments","content"].includes(name))return;
+    active=name;
+    root.querySelectorAll("[data-admin-panel]").forEach(p=>p.classList.toggle("hidden",p.dataset.adminPanel!==name));
+    root.querySelectorAll(".adm-nav [data-admin-tab]").forEach(b=>{if(b.dataset.adminTab===name)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});
+    if(scroll)root.querySelector(`[data-admin-panel="${name}"]`).scrollIntoView({block:"start"});
+  }
+  const actButtons=(type,record)=>record.status==="pending"?`<div class="adm-actions">${btn("অনুমোদন",type+"-approve",record.id,"primary",loadingRecords.has(type+record.id)?"disabled":"")}${btn("বাতিল",type+"-reject",record.id,"danger",loadingRecords.has(type+record.id)?"disabled":"")}</div>`:"—";
+  function renderOverview(){
+    const pendingAds=data.admissions.filter(a=>a.status==="pending");
+    const pendingPays=data.payments.filter(p=>p.status==="pending");
+    const fees=data.fees.filter(f=>f.month===todayMonth),assigned=fees.reduce((s,f)=>s+num(f.amount),0),paid=fees.reduce((s,f)=>s+num(f.paidAmount),0),outstanding=fees.reduce((s,f)=>s+due(f),0),percent=assigned?Math.min(100,Math.round(paid/assigned*100)):0;
+    $("adminAdmissionBadge").textContent=pendingAds.length;$("adminPaymentBadge").textContent=pendingPays.length;
+    $("adminMetrics").innerHTML=[
+      ["মোট নিবন্ধিত শিক্ষার্থী",data.students.length,"শিক্ষার্থী তালিকা","students",""],
+      ["ভর্তি অপেক্ষমাণ",pendingAds.length,`মোট ${data.admissions.length} আবেদন`,"admissions","amber"],
+      ["পেমেন্ট অপেক্ষমাণ",pendingPays.length,amount(pendingPays.reduce((s,p)=>s+num(p.amount),0))+" যাচাই বাকি","payments","amber"],
+      ["এই মাসে বেতন সংগ্রহ",amount(paid),amount(outstanding)+" বকেয়া","fees","green"]
+    ].map(([label,value,note,to,accent])=>`<button type="button" class="adm-metric" data-admin-tab="${to}" data-accent="${accent}"><span>${label}</span><strong>${e(value)}</strong><small>${e(note)}</small></button>`).join("");
+    $("adminTasks").innerHTML=`<div class="adm-list-pair"><div><strong>ভর্তি আবেদন</strong><p class="adm-muted">${pendingAds.length}টি নতুন আবেদন</p></div><button class="adm-btn ghost" type="button" data-admin-action="pending-admissions">যাচাই করুন</button></div><div class="adm-list-pair"><div><strong>পেমেন্ট যাচাই</strong><p class="adm-muted">${pendingPays.length}টি আবেদন · ${amount(pendingPays.reduce((s,p)=>s+num(p.amount),0))}</p></div><button class="adm-btn ghost" type="button" data-admin-action="pending-payments">যাচাই করুন</button></div><div class="adm-list-pair"><div><strong>নতুন নোটিশ / ক্লাস</strong><p class="adm-muted">ওয়েবসাইটে ঘোষণা প্রকাশ</p></div><button class="adm-btn ghost" type="button" data-admin-tab="content">প্রকাশ করুন</button></div>`;
+    $("adminMonthLabel").textContent=todayMonth+" · নির্ধারিত বেতনের ভিত্তিতে";
+    $("adminMonthSummary").innerHTML=`<div class="adm-list-pair"><span>মোট নির্ধারিত</span><strong>${amount(assigned)}</strong></div><div class="adm-list-pair"><span>পরিশোধিত</span><strong>${amount(paid)}</strong></div><div class="adm-list-pair"><span>বকেয়া</span><strong>${amount(outstanding)}</strong></div><div class="adm-progress" role="progressbar" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100"><i style="width:${percent}%"></i></div><p class="adm-muted">${percent}% সংগ্রহ হয়েছে · ${fees.length}টি বেতন রেকর্ড</p>`;
+    const updates=[...data.admissions.map(a=>({type:"admission",...a})),...data.payments.map(p=>({type:"payment",...p}))].sort(recent).slice(0,6);
+    $("adminActivityList").innerHTML=updates.length?updates.map(x=>`<div class="adm-list-pair"><div><strong>${e(x.type==="admission"?(x.fullName||studentName(x.uid)):studentName(x.uid))}</strong><p class="adm-muted">${x.type==="admission"?"ভর্তি আবেদন":amount(x.amount)+" পেমেন্ট"} · ${date(x.createdAt)}</p></div><div class="adm-actions">${badge(x.status)}${btn("বিস্তারিত",x.type+"-detail",x.id)}</div></div>`).join(""):empty("এখনো কোনো কার্যক্রম নেই।");
+  }
+  function renderAdmissions(){
+    const term=$("adminAdmissionSearch").value,filter=$("adminAdmissionFilter").value;
+    const list=data.admissions.filter(a=>(filter==="all"||a.status===filter)&&matches(term,[a.fullName,a.phone,a.applicationNo,a.uid,a.course,a.academicYear])).sort(recent);
+    $("adminAdmissionCount").textContent=shown(list.length,data.admissions.length);
+    $("admissionQueue").innerHTML=table(["শিক্ষার্থী","কোর্স / শিক্ষাবর্ষ","আবেদন নম্বর","তারিখ","অবস্থা","অ্যাকশন"],list.map(a=>{
+      const photo=photoSrc(a.photoData||a.photoUrl);
+      return [`<div class="adm-actions">${photo?`<img class="adm-photo" src="${e(photo)}" data-view alt="শিক্ষার্থীর ছবি">`:""}<div><strong>${e(a.fullName||studentName(a.uid))}</strong><small>${e(a.phone||"—")}</small></div></div>`,`<strong>${e(a.course||"—")}</strong><small>${e(a.academicYear||"—")}</small>`,e(a.applicationNo||a.id),e(date(a.createdAt)),badge(a.status),`<div class="adm-actions">${btn("বিস্তারিত","admission-detail",a.id)}${actButtons("admission",a)}</div>`];
+    }));
+  }
+  function renderStudents(){
+    const term=$("adminStudentSearch").value;
+    const list=data.students.filter(s=>matches(term,[s.name,s.email,s.phone,studentId(s)])).sort((a,b)=>String(a.name||"").localeCompare(String(b.name||""),"bn"));
+    $("adminStudentCount").textContent=shown(list.length,data.students.length);
+    $("studentList").innerHTML=table(["শিক্ষার্থী","মোবাইল","ভর্তি আবেদন","মোট বকেয়া","অ্যাকশন"],list.map(s=>{
+      const uid=studentId(s),fees=feeFor(uid),ads=data.admissions.filter(a=>a.uid===uid),outstanding=fees.reduce((n,f)=>n+due(f),0);
+      return [`<strong>${e(s.name||"নাম নেই")}</strong><small>${e(s.email||"—")}</small>`,e(s.phone||"—"),`${ads.length}টি`,amount(outstanding),`<div class="adm-actions">${btn("বিস্তারিত","student-detail",uid)}${btn("বেতন নির্ধারণ","fee-student",uid,"primary")}</div>`];
+    }));
+    const select=$("adminFeeStudent"),old=select.value;
+    select.replaceChildren(new Option("শিক্ষার্থী নির্বাচন করুন",""));
+    [...data.students].sort((a,b)=>String(a.name||"").localeCompare(String(b.name||""),"bn")).forEach(s=>select.add(new Option([s.name||"নাম নেই",s.email||s.phone||studentId(s)].join(" · "),studentId(s))));
+    if([...select.options].some(o=>o.value===old))select.value=old;
+  }
+  function renderFees(){
+    const term=$("adminFeeSearch").value,month=$("adminFeeFilterMonth").value,status=$("adminFeeFilterStatus").value;
+    const list=data.fees.filter(f=>(!month||f.month===month)&&(status==="all"||(status==="due"?due(f)>0:due(f)===0))&&matches(term,studentSearch(f.uid))).sort((a,b)=>String(b.month||"").localeCompare(String(a.month||""))||studentName(a.uid).localeCompare(studentName(b.uid),"bn"));
+    $("adminFeeCount").textContent=shown(list.length,data.fees.length);
+    $("adminFeeTotals").innerHTML=`<span>নির্ধারিত: <strong>${amount(list.reduce((s,f)=>s+num(f.amount),0))}</strong></span><span>পরিশোধিত: <strong>${amount(list.reduce((s,f)=>s+num(f.paidAmount),0))}</strong></span><span>বকেয়া: <strong>${amount(list.reduce((s,f)=>s+due(f),0))}</strong></span>`;
+    $("adminFeeTable").innerHTML=table(["শিক্ষার্থী","মাস","নির্ধারিত","পরিশোধিত","বকেয়া","অবস্থা","অ্যাকশন"],list.map(f=>[`<strong>${e(studentName(f.uid))}</strong><small>${e(studentFor(f.uid)?.email||f.uid)}</small>`,e(f.month),amount(f.amount),amount(f.paidAmount),amount(due(f)),badge(due(f)>0?"due":"paid"),btn("সম্পাদনা","fee-record",f.id)]));
+    updateFeeHint(false);
+  }
+  const trxKey=p=>String(p.trxId||"").trim().toUpperCase();
+  const repeat=p=>p.method!=="Office Cash"&&trxKey(p)&&data.payments.some(o=>o.id!==p.id&&o.status!=="rejected"&&trxKey(o)===trxKey(p));
+  function renderPayments(){
+    const term=$("adminPaymentSearch").value,status=$("adminPaymentFilter").value,channel=$("adminPaymentMethod").value;
+    const list=data.payments.filter(p=>(status==="all"||p.status===status)&&(channel==="all"||p.method===channel)&&matches(term,[...studentSearch(p.uid),p.senderPhone,p.trxId,p.receiptNo,p.month])).sort(recent);
+    $("adminPaymentCount").textContent=shown(list.length,data.payments.length);
+    $("paymentQueue").innerHTML=table(["শিক্ষার্থী","মাস / পরিমাণ","মাধ্যম / লেনদেন","তারিখ","অবস্থা","অ্যাকশন"],list.map(p=>[`<strong>${e(studentName(p.uid))}</strong><small>${e(studentFor(p.uid)?.email||p.uid)}</small>`,`<strong>${amount(p.amount)}</strong><small>${e(p.month)}</small>`,`<strong>${e(method(p.method))}</strong><small>${p.method==="Office Cash"?"অফিসে সরাসরি নগদ":`TrxID: ${e(p.trxId||"—")} · ${e(p.senderPhone||"—")}`}</small>${repeat(p)?'<span class="adm-badge pending">⚠ একই TrxID আবার জমা</span>':""}${p.receiptNo?`<small>রসিদ: ${e(p.receiptNo)}</small>`:""}`,e(date(p.createdAt)),badge(p.status),`<div class="adm-actions">${btn("বিস্তারিত","payment-detail",p.id)}${actButtons("payment",p)}</div>`]));
+  }
+  function renderPublished(){
+    const categories=[["notices","নোটিশ"],["news","খবর"],["galleryPhotos","ছবি"],["galleryVideos","ভিডিও"],["liveClasses","লাইভ ক্লাস"]];
+    $("adminContentCounts").innerHTML=categories.map(([key,label],i)=>`<div><strong>${published[i]?.length||0}</strong>${label}</div>`).join("");
+    const list=categories.flatMap(([key,label],i)=>(published[i]||[]).map(x=>({category:key,label,...x}))).sort(recent).slice(0,40);
+    $("adminPublishedList").innerHTML=list.length?list.map(x=>`<div class="adm-list-pair"><div><strong>${e(x.title||"শিরোনাম নেই")}</strong><p class="adm-muted">${e(x.label)} · ${date(x.createdAt)}</p></div><button type="button" class="adm-btn danger" data-del="${e(x.category)}/${e(x.id)}">মুছুন</button></div>`).join(""):empty("এখনো কোনো কনটেন্ট প্রকাশিত হয়নি।");
+  }
+  function render(){renderOverview();renderAdmissions();renderStudents();renderFees();renderPayments();renderPublished();}
+  function setRecordData(snapshots){
+    data={students:snapshots[0],admissions:snapshots[1],payments:snapshots[2],fees:snapshots[3]};ready=true;statusMsg();render();
+  }
+  function setPublished(items){published=items;renderPublished();}
+  function showDetail(title,subtitle,html){
+    $("adminDetailTitle").textContent=title;$("adminDetailSubtitle").textContent=subtitle;$("adminDetailBody").innerHTML=html;
+    if(!$("adminDetailDialog").open)$("adminDetailDialog").showModal();
+  }
+  function detail(type,id){
+    if(type==="admission"){
+      const a=data.admissions.find(x=>x.id===id);if(!a)return;
+      const photo=photoSrc(a.photoData||a.photoUrl);
+      showDetail(a.fullName||"ভর্তি আবেদন",a.applicationNo||a.id,`${photo?`<img class="adm-photo" src="${e(photo)}" alt="আবেদনকারীর ছবি">`:""}${facts([["অবস্থা",statusLabel(a.status)],["কোর্স",a.course],["শিক্ষাবর্ষ",a.academicYear],["মোবাইল",a.phone],["জন্মতারিখ",a.dateOfBirth||a.dob],["পিতার নাম",a.fatherName],["মাতার নাম",a.motherName],["অভিভাবক",a.guardian||a.guardianName],["অভিভাবকের মোবাইল",a.guardianPhone],["প্রতিষ্ঠান",a.institution],["বর্তমান শ্রেণি",a.currentClass||a.className],["পূর্ববর্তী পরীক্ষা",a.previousExam],["ফলাফল",a.previousResult],["ঠিকানা",a.address],["আবেদনের তারিখ",date(a.createdAt)],["Student UID",a.uid]])}${actButtons("admission",a)}`);
+    }else if(type==="payment"){
+      const p=data.payments.find(x=>x.id===id);if(!p)return;
+      showDetail(studentName(p.uid),amount(p.amount)+" · "+method(p.method),`${facts([["অবস্থা",statusLabel(p.status)],["মাস",p.month],["মাধ্যম",method(p.method)],["পরিমাণ",amount(p.amount)],["প্রেরক",p.senderPhone],["Transaction ID",p.trxId],["রসিদ নম্বর",p.receiptNo],["আবেদন সময়",date(p.createdAt)],["যাচাই সময়",date(p.reviewedAt)],["Student UID",p.uid],["Fee ID",p.feeId]])}${repeat(p)?'<p class="adm-warning">একই TrxID একাধিকবার জমা হয়েছে। যাচাই করুন।</p>':""}${actButtons("payment",p)}`);
+    }else{
+      const s=studentFor(id);if(!s)return;const fees=feeFor(id),ads=data.admissions.filter(x=>x.uid===id),payments=data.payments.filter(x=>x.uid===id);
+      showDetail(s.name||"শিক্ষার্থী",s.email||"",`${facts([["ইমেইল",s.email],["মোবাইল",s.phone],["UID",id],["নিবন্ধনের তারিখ",date(s.createdAt)],["মোট পরিশোধ",amount(fees.reduce((sum,f)=>sum+num(f.paidAmount),0))],["মোট বকেয়া",amount(fees.reduce((sum,f)=>sum+due(f),0))]])}<div class="adm-actions">${btn("বেতন নির্ধারণ","fee-student",id,"primary")}${btn("UID কপি","copy-uid",id)}</div><h4>ভর্তি আবেদন</h4><div class="adm-table">${table(["কোর্স","শিক্ষাবর্ষ","অবস্থা"],ads.map(a=>[e(a.course),e(a.academicYear),badge(a.status)]))}</div><h4>মাসিক বেতন</h4><div class="adm-table">${table(["মাস","নির্ধারিত","পরিশোধ","বকেয়া"],fees.sort((a,b)=>String(b.month).localeCompare(String(a.month))).map(f=>[e(f.month),amount(f.amount),amount(f.paidAmount),amount(due(f))]))}</div><h4>পেমেন্ট ইতিহাস</h4><div class="adm-table">${table(["মাস","পরিমাণ","মাধ্যম","অবস্থা"],payments.sort(recent).map(p=>[e(p.month),amount(p.amount),e(method(p.method)),badge(p.status)]))}</div>`);
+    }
+  }
+  function updateFeeHint(fillAmount){
+    const uid=$("adminFeeStudent").value,month=$("adminFeeMonth").value, existing=data.fees.find(f=>f.uid===uid&&f.month===month);
+    $("adminFeeHint").textContent=existing?`বর্তমান বেতন: ${amount(existing.amount)} · পরিশোধ হয়েছে: ${amount(existing.paidAmount)} · বকেয়া: ${amount(due(existing))}`:"নতুন রেকর্ড হলে পরিশোধিত অর্থ ০ থেকে শুরু হবে।";
+    if(fillAmount)root.querySelector('#feeForm input[name="amount"]').value=existing?existing.amount:"";
+  }
+  function selectFee(uid,fee){
+    $("adminDetailDialog").close();tab("fees");$("adminFeeStudent").value=uid;if(fee)$("adminFeeMonth").value=fee.month;else if(!$("adminFeeMonth").value)$("adminFeeMonth").value=todayMonth;
+    updateFeeHint(true);$("adminFeeStudent").focus({preventScroll:true});
+  }
+  root.addEventListener("click",async ev=>{
+    const tabBtn=ev.target.closest("[data-admin-tab]");if(tabBtn){tab(tabBtn.dataset.adminTab);return;}
+    const b=ev.target.closest("[data-admin-action]");if(!b||!ready||b.disabled)return;
+    const act=b.dataset.adminAction,id=b.dataset.record;
+    if(act==="pending-admissions"){$("adminAdmissionFilter").value="pending";renderAdmissions();tab("admissions");return;}
+    if(act==="pending-payments"){$("adminPaymentFilter").value="pending";renderPayments();tab("payments");return;}
+    if(act==="fee-student"){selectFee(id);return;}
+    if(act==="fee-record"){const f=data.fees.find(x=>x.id===id);if(f)selectFee(f.uid,f);return;}
+    if(act==="copy-uid"){try{await navigator.clipboard.writeText(id);onNotify("UID কপি হয়েছে।");}catch{onNotify("UID কপি করা যায়নি।");}return;}
+    if(act.endsWith("-detail")){detail(act.split("-")[0],id);return;}
+    if(act.endsWith("-approve")||act.endsWith("-reject")){
+      const type=act.split("-")[0],approve=act.endsWith("-approve"),record=(type==="admission"?data.admissions:data.payments).find(r=>r.id===id);
+      if(!record||record.status!=="pending"||loadingRecords.has(type+id))return;
+      const warning=type==="payment"&&approve?`${repeat(record)?"সতর্কতা: একই TrxID আগেও জমা হয়েছে। ":""}${amount(record.amount)} টাকা গ্রহণ নিশ্চিত করে পেমেন্ট অনুমোদন করবেন?`:type==="admission"&&approve?"এই ভর্তি আবেদন অনুমোদন করবেন?":"এই আবেদন বাতিল করবেন?";
+      if(!confirm(warning))return;
+      const token=authVersion;loadingRecords.add(type+id);b.disabled=true;
+      try{const ok=await (type==="admission"?onAdmission(id,approve):onPayment(id,approve));if(ok&&token===authVersion&&$("adminDetailDialog").open)$("adminDetailDialog").close();}
+      finally{if(token===authVersion){loadingRecords.delete(type+id);renderAdmissions();renderPayments();}}
+    }
+  });
+  for(const id of ["adminAdmissionSearch","adminAdmissionFilter"])$(id).addEventListener("input",renderAdmissions);
+  $("adminStudentSearch").addEventListener("input",renderStudents);
+  for(const id of ["adminFeeSearch","adminFeeFilterMonth","adminFeeFilterStatus"])$(id).addEventListener("input",renderFees);
+  for(const id of ["adminPaymentSearch","adminPaymentFilter","adminPaymentMethod"])$(id).addEventListener("input",renderPayments);
+  $("adminClearFeeMonth").onclick=()=>{$("adminFeeFilterMonth").value="";renderFees();};
+  $("adminFeeStudent").onchange=()=>updateFeeHint(true);$("adminFeeMonth").onchange=()=>updateFeeHint(true);
+  $("adminProfileBtn").onclick=onProfile;$("adminCloseDetail").onclick=()=>$("adminDetailDialog").close();
+  $("adminDetailDialog").addEventListener("close",()=>{$("adminDetailBody").replaceChildren();});
+  function clear(){
+    authVersion++;ready=false;data={students:[],admissions:[],payments:[],fees:[]};published=[];loadingRecords.clear();
+    for(const id of ["adminAdmissionSearch","adminStudentSearch","adminFeeSearch","adminPaymentSearch"])$(id).value="";
+    $("adminAdmissionFilter").value="pending";$("adminPaymentFilter").value="pending";$("adminPaymentMethod").value="all";$("adminFeeFilterStatus").value="all";
+    $("adminFeeFilterMonth").value=todayMonth;$("feeForm").reset();$("adminFeeMonth").value=todayMonth;root.querySelectorAll(".admin-content-grid form").forEach(f=>f.reset());$("contentMessage").textContent="";
+    if($("adminDetailDialog").open)$("adminDetailDialog").close();$("adminDetailBody").replaceChildren();$("adminFeeStudent").replaceChildren(new Option("শিক্ষার্থী নির্বাচন করুন",""));
+    render();statusMsg("ডেটা লোড হচ্ছে…");tab("overview",false);
+  }
+  clear();
+  return {setRecordData,setPublished,clear,error:msg=>statusMsg(msg,true)};
+}
