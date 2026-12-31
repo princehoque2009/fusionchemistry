@@ -87,3 +87,26 @@
 .adm-profile-empty{padding:12px 4px}.adm-profile-empty .adm-actions{margin-top:9px}
 @media(max-width:480px){.adm-saved-profile{padding:12px}.adm-student-profile-head{grid-template-columns:100px minmax(0,1fr);gap:12px}.adm-student-pfp{width:94px;height:94px;border-radius:12px}.adm-student-profile-meta h3{font-size:19px}.adm-pfp-expanded{grid-template-columns:1fr}.adm-pfp-expanded .adm-student-pfp{width:min(100%,320px);height:auto}.adm-student-profile-section dl{grid-template-columns:1fr}}
 .adm-dialog>.adm-heading{position:sticky;top:0;background:#fff;z-index:3}
+
+/* Site footer — Fusion Chemistry Care */
+.fcc-footer{display:block;background:#102a46;color:#c6d5e5;padding:0;text-align:left;border-top:4px solid #087fbd}
+.fcc-footer-inner{max-width:1220px;margin:auto;padding:0 30px}
+.fcc-footer-cta{display:flex;align-items:center;justify-content:space-between;gap:25px;padding:31px 0 29px;border-bottom:1px solid #ffffff20}
+.fcc-footer-kicker{font-size:11px;letter-spacing:2px;color:#85ccee;font-weight:800}.fcc-footer-cta h2{font-size:clamp(23px,3vw,31px);line-height:1.3;color:#fff;margin:7px 0}.fcc-footer-cta p{font-size:14px;color:#bdcde0;margin:0}
+.fcc-footer-button{display:inline-flex;justify-content:center;align-items:center;gap:18px;background:#0b91ca;color:#fff;border-radius:11px;padding:13px 19px;font-weight:700;white-space:nowrap;box-shadow:0 7px 20px #0002}
+.fcc-footer-button:hover{background:#24a7dc;color:#fff}.fcc-footer a:focus-visible{outline:3px solid #91d6ff;outline-offset:5px;border-radius:4px}
+.fcc-footer-grid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,.9fr) minmax(0,.9fr) minmax(0,1.35fr);gap:34px;padding:40px 0}
+.fcc-footer-brandlink{display:flex;align-items:center;gap:12px;color:#fff!important;text-decoration:none;min-width:0}
+.fcc-footer-brandlink img{width:54px;height:54px;flex:0 0 54px;object-fit:contain;border-radius:11px;background:#fff;padding:2px;box-shadow:0 4px 16px #0002}
+.fcc-footer-brandlink strong{display:block;font-size:17px;line-height:1.3;overflow-wrap:anywhere}.fcc-footer-brandlink small{display:block;font-size:9px;letter-spacing:.8px;color:#91bbd9;margin-top:5px}
+.fcc-footer-brand p{font-size:14px;line-height:1.8;margin:16px 0 0;max-width:270px;color:#b4c5d9}
+.fcc-footer h3{font-size:16px;font-weight:700;color:#fff;margin:0 0 15px}.fcc-footer-nav{display:flex;flex-direction:column;align-items:flex-start;gap:0}
+.fcc-footer-nav a{color:#c6d5e5;font-size:14px;padding:5px 0;line-height:1.5}.fcc-footer-nav a:hover,.fcc-footer-contact a:hover,.fcc-footer-top:hover{color:#83d4ff;text-decoration:underline;text-underline-offset:4px}
+.fcc-footer-contact a,.fcc-footer-contact p{display:flex;gap:10px;align-items:flex-start;color:#c6d5e5;font-size:13px;margin:0 0 12px;line-height:1.6;overflow-wrap:anywhere}
+.fcc-footer-symbol{display:inline-grid;place-items:center;flex:0 0 26px;height:26px;background:#ffffff12;border-radius:7px;color:#9edbff;font-size:15px}
+.fcc-footer-contact a>span:last-child,.fcc-footer-contact p>span:last-child{min-width:0}
+.fcc-footer-bottom{border-top:1px solid #ffffff20;display:flex;align-items:center;justify-content:space-between;gap:15px;padding:17px 0;color:#a5b8ce;font-size:12px}.fcc-footer-bottom p{margin:0}.fcc-footer-top{display:inline-flex;align-items:center;gap:7px;color:#b9d4e9;text-decoration:none}
+@media(max-width:900px){.fcc-footer-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 40px}.fcc-footer-brand p{max-width:350px}}
+@media(max-width:560px){.fcc-footer-inner{padding:0 19px}.fcc-footer-cta{align-items:flex-start;flex-direction:column;gap:15px;padding:24px 0}.fcc-footer-button{font-size:14px;padding:10px 14px}.fcc-footer-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 16px;padding:28px 0}.fcc-footer-brand,.fcc-footer-contact{grid-column:1/-1}.fcc-footer-brand p{max-width:none}.fcc-footer h3{margin-bottom:10px}.fcc-footer-bottom{flex-direction:column;align-items:flex-start;gap:8px;padding:16px 0}}
+
+.fcc-footer{scroll-margin-top:80px}.fcc-footer-symbol svg{display:block;flex:none}
