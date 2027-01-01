@@ -254,8 +254,8 @@ function showAuthState(user){
  $("openLogin").textContent=user?"আমার অ্যাকাউন্ট":"লগইন / রেজিস্ট্রেশন";
  $("openLogin").classList.remove("hidden");
  document.querySelector('nav a[href="#portal"]').textContent=user?"আমার পোর্টাল":"শিক্ষার্থী লগইন";
- document.querySelector("#admission .section-title p").classList.toggle("hidden",!!user);
- document.querySelector("#admission .notice").classList.toggle("hidden",!!user);
+ document.querySelector("#admission .section-title p")?.classList.toggle("hidden",!!user);
+ document.querySelector("#admission .admission-login-note")?.classList.toggle("hidden",!!user);
  $("portal").classList.toggle("hidden",!user);
  if(user)closeAuth();
 }
