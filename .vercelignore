@@ -2,3 +2,10 @@ README.txt
 firestore.rules
 firebase.json
 .firebaserc
+# Keep legacy copies in Git, never publish duplicate or incomplete pages/scripts.
+index (1).html
+index (2).html
+app (1).js
+app (2).js
+style (1).css
+*.crdownload

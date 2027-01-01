@@ -8,7 +8,14 @@
       "**/node_modules/**",
       "README.txt",
       "firestore.rules",
-      "storage.rules"
+      "storage.rules",
+      "index (1).html",
+      "index (2).html",
+      "app (1).js",
+      "app (2).js",
+      "style (1).css",
+      "**/*.crdownload",
+      "vercel.json"
     ]
   },
   "firestore": {

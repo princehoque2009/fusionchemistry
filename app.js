@@ -1,9 +1,10 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, sendEmailVerification, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
-import { getFirestore, doc, setDoc, getDoc, addDoc, collection, query, where, getDocs, updateDoc, serverTimestamp, runTransaction, orderBy, limit, onSnapshot, deleteDoc } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+import { getFirestore, doc, setDoc, getDoc, getDocFromServer, addDoc, collection, query, where, getDocs, getDocsFromServer, updateDoc, serverTimestamp, runTransaction, orderBy, limit, onSnapshot, deleteDoc } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 
 import { initProfile } from "./profile.js";
 import { initAdminDashboard } from "./admin.js";
+import { validateSignupForm, validateAdmissionForm } from "./site-ui.js";
 
 // Firebase Web configuration supplied for Fusion Chemistry Care.
 const firebaseConfig = {
@@ -43,6 +44,35 @@ function live(queries,render,onError){
 let stopUser=()=>{};
 const studentFeeState=new Map();
 let admissionFeature={available:false,enabled:false,loading:true},studentLatest=null;
+let monthlyPaymentGuard={available:false,enabled:false,legacy:false,loading:true},stopMonthlyGuardWatch=()=>{};
+const monthlyPaymentsReady=()=>monthlyPaymentGuard.enabled||monthlyPaymentGuard.legacy;
+function setMonthlyPaymentGuard(next){
+ monthlyPaymentGuard=next;adminUI.setMonthlyPaymentGuard(next);
+ if(studentLatest&&currentUser&&!isAdmin)renderStudent(studentLatest);
+}
+function watchMonthlyPaymentGuard(owner){
+ stopMonthlyGuardWatch();
+ setMonthlyPaymentGuard({available:false,enabled:false,legacy:false,loading:true});
+ stopMonthlyGuardWatch=onSnapshot(doc(db,"settings","monthlyPaymentSafety"),{includeMetadataChanges:true},snap=>{
+  if(currentUser===owner&&!snap.metadata.fromCache)setMonthlyPaymentGuard({available:true,enabled:snap.exists()&&snap.data().enabled===true,legacy:false,loading:false});
+ },err=>{
+  if(currentUser===owner)setMonthlyPaymentGuard({available:false,enabled:false,legacy:err.code==="permission-denied",loading:false});
+ });
+ return ()=>{stopMonthlyGuardWatch();stopMonthlyGuardWatch=()=>{};};
+}
+async function enableMonthlyPaymentGuard(){
+ try{
+  adminOnly();const owner=currentUser;
+  if(!monthlyPaymentGuard.available)throw new Error("প্রথমে নতুন Firebase নিয়ম প্রকাশ করুন।");
+  // New rules prohibit new monthly requests until activation, so this server read
+  // can safely drain the old random-ID pending queue without a concurrent new request.
+  const pending=await getDocsFromServer(query(collection(db,"paymentSubmissions"),where("status","==","pending")));
+  if(pending.docs.some(d=>d.data().month!=="admission"))throw new Error("আগের মাসিক পেমেন্ট আবেদনগুলো আগে যাচাই করুন।");
+  if(currentUser!==owner||!isAdmin)throw new Error("লগইন সেশন পরিবর্তন হয়েছে।");
+  await setDoc(doc(db,"settings","monthlyPaymentSafety"),{enabled:true,updatedAt:serverTimestamp(),updatedBy:owner.uid});
+  toast("মাসিক পেমেন্ট নিরাপত্তা সক্রিয় হয়েছে।");return true;
+ }catch(err){toast(friendly(err));return false;}
+}
 function setAdmissionFeature(next){
  admissionFeature=next;adminUI.setAdmissionFeature(next);
  if(studentLatest&&currentUser&&!isAdmin)renderStudent(studentLatest);
@@ -138,7 +168,7 @@ document.addEventListener("keydown",e=>{
 document.addEventListener("click",e=>{if(!auth.currentUser&&e.target.closest('a[href="#portal"]')){e.preventDefault();openAuth("login");}});
 
 $("signupForm").addEventListener("submit",async e=>{const form=e.currentTarget;
- e.preventDefault(); if(authBusy)return;const f=new FormData(e.currentTarget);setAuthBusy(true);
+ e.preventDefault(); if(authBusy||!validateSignupForm(form))return;const f=new FormData(form);setAuthBusy(true);
  try{
   const email=String(f.get("email")).trim().toLowerCase();
   const cred=await createUserWithEmailAndPassword(auth,email,f.get("password"));
@@ -172,6 +202,7 @@ $("forgotBtn").onclick=async()=>{
 
 $("admissionForm").addEventListener("submit",async e=>{
  e.preventDefault();
+ if(!validateAdmissionForm(e.currentTarget))return;
  if(!auth.currentUser){message("admissionMessage","আবেদন করতে আগে লগইন করুন।",true);openAuth("login");return;}
  const form=e.currentTarget, f=new FormData(form), photo=f.get("photo"), submitBtn=form.querySelector('button[type="submit"]');
  if(!photo || !photo.size){message("admissionMessage","শিক্ষার্থীর ছবি নির্বাচন করুন।",true);return;}
@@ -202,10 +233,67 @@ $("admissionForm").addEventListener("submit",async e=>{
 const contentCollections = ["notices","news","galleryPhotos","galleryVideos","liveClasses"];
 function safeUrl(value){try{const u=new URL(value);return ["https:","http:"].includes(u.protocol)?u.href:"";}catch{return "";}}
 function youtubeEmbed(url){
- const u=safeUrl(url); if(!u)return "";
- try{const x=new URL(u);let id=x.hostname.includes("youtu.be")?x.pathname.slice(1):x.searchParams.get("v");if(x.pathname.startsWith("/embed/"))id=x.pathname.split("/")[2];return id&&/^[\w-]{6,}$/.test(id)?`https://www.youtube-nocookie.com/embed/${id}`:"";}catch{return "";}
+ const u=safeUrl(url);if(!u)return "";
+ try{
+  const x=new URL(u),host=x.hostname.toLowerCase(),parts=x.pathname.split("/").filter(Boolean);
+  let id="";
+  if(host==="youtu.be")id=parts[0];
+  else if(["youtube.com","www.youtube.com","m.youtube.com","youtube-nocookie.com","www.youtube-nocookie.com"].includes(host)){
+   id=["embed","shorts","live"].includes(parts[0])?parts[1]:x.searchParams.get("v");
+  }
+  return /^[A-Za-z0-9_-]{11}$/.test(id||"")?`https://www.youtube-nocookie.com/embed/${id}`:"";
+ }catch{return "";}
 }
-let publicSnaps=null;
+// Public collections paint independently. Keep unchanged cards (including an
+// already opened video) in place across unrelated real-time updates.
+const publicSnaps=Array(contentCollections.length).fill(null),publicStarted=new Set();
+const publicMarkup=new Map(),publicNodes=new Map();
+let photoObserver=null;
+function setPublicHTML(id,html){
+ const target=$(id);if(!target)return;target.setAttribute("aria-busy","false");
+ if(publicMarkup.get(id)===html)return;
+ publicNodes.delete(id);publicMarkup.set(id,html);target.innerHTML=html;
+}
+function setPublicCards(id,docs,empty,build){
+ const target=$(id);if(!target)return;target.setAttribute("aria-busy","false");
+ if(!docs.length){setPublicHTML(id,empty);return;}
+ let previous=publicNodes.get(id);
+ if(!previous){target.replaceChildren();previous=new Map();publicMarkup.delete(id);}
+ const wanted=new Set(docs.map(d=>d.id));
+ for(const [key,entry] of previous)if(!wanted.has(key))entry.node.remove();
+ const next=new Map();
+ docs.forEach((d,i)=>{
+  const {markup,adminMarkup=""}=build(d);
+  let entry=previous.get(d.id);
+  if(!entry||entry.markup!==markup||entry.node.parentNode!==target){
+   const template=document.createElement("template");template.innerHTML=markup;
+   const node=template.content.firstElementChild;
+   if(!node)return;
+   if(entry?.node.parentNode===target)entry.node.replaceWith(node);
+   entry={node,markup,adminMarkup:null};
+  }
+  if(entry.adminMarkup!==adminMarkup){
+   const adminSlot=entry.node.querySelector("[data-public-admin]");
+   if(adminSlot)adminSlot.innerHTML=adminMarkup;
+   entry.adminMarkup=adminMarkup;
+  }
+  const at=target.children[i]||null;
+  if(at!==entry.node)target.insertBefore(entry.node,at);
+  next.set(d.id,entry);
+ });
+ publicNodes.set(id,next);
+}
+function openGalleryVideo(button){
+ const embed=youtubeEmbed(button.dataset.videoEmbed);
+ if(!embed)return;
+ const frame=document.createElement("iframe");
+ frame.src=embed;frame.title=button.dataset.videoTitle||"শিক্ষামূলক ভিডিও";
+ frame.allow="encrypted-media; picture-in-picture; fullscreen";
+ frame.allowFullscreen=true;frame.referrerPolicy="strict-origin-when-cross-origin";
+ button.replaceWith(frame);frame.focus();
+}
+document.addEventListener("click",e=>{const button=e.target.closest("button[data-video-embed]");if(button)openGalleryVideo(button);});
+
 // Delete button, shown only to the admin, on everything the admin can publish.
 function delBtn(collectionName,id){return isAdmin?`<button type="button" class="btn small outline" data-del="${collectionName}/${esc(id)}">মুছুন</button>`:"";}
 document.addEventListener("click",async e=>{
@@ -215,21 +303,57 @@ document.addEventListener("click",async e=>{
 });
 const mediaStates={"photo":{"title":"এখনো কোনো ছবি নেই","description":"ক্লাস ও শিক্ষার্থী কার্যক্রমের ছবি এখানে প্রকাশ করা হবে।","icon":"<svg aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.55\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\"/><circle cx=\"9\" cy=\"9\" r=\"2\"/><path d=\"m21 15-5-5L5 21\"/></svg>"},"video":{"title":"এখনো কোনো ভিডিও নেই","description":"নতুন শিক্ষামূলক ভিডিও প্রকাশ হলে এখানে দেখা যাবে।","icon":"<svg aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.55\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><path d=\"m10 9 5 3-5 3z\"/></svg>"},"live":{"title":"এখন কোনো লাইভ ক্লাস নির্ধারিত নেই","description":"নতুন ক্লাসের সময়সূচি প্রকাশ হলে এখানেই দেখা যাবে।","icon":"<svg aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.55\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"5\" width=\"14\" height=\"14\" rx=\"2\"/><path d=\"m17 10 4-2v8l-4-2\"/><path d=\"M8 9h4m-4 4h4\"/></svg>"},"error":{"title":"তথ্য লোড করা যায়নি","description":"কিছুক্ষণ পর আবার চেষ্টা করুন।","icon":"<svg aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.55\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v6m0 4h.01\"/></svg>"}};
 function mediaState(kind){const state=mediaStates[kind]||mediaStates.error;return `<div class="media-state${kind==="error"?" media-state-error":""}" role="status"><span class="media-state-icon">${state.icon}</span><strong>${state.title}</strong><p>${state.description}</p></div>`;}
-function renderPublic(snaps){
- publicSnaps=snaps;const [ns,news,photos,videos,lives]=snaps;
- if(isAdmin)adminUI.setPublished(snaps.map(s=>s.docs.map(d=>({...d.data(),id:d.id}))));
-  const n=ns.docs.map(d=>({id:d.id,...d.data()}));
-  $("publicNotices").innerHTML=n.length?n.map(x=>`<article class="public-item"><b>${esc(x.title)}</b><p>${esc(x.body||"")}</p><small>${x.createdAt?.toDate?.().toLocaleDateString("bn-BD")||""}</small>${delBtn("notices",x.id)}</article>`).join(""):"এখনো কোনো নোটিশ প্রকাশ করা হয়নি।";
-  const items=news.docs.map(d=>({id:d.id,...d.data()}));
-  $("publicNews").innerHTML=items.length?items.map(x=>`<article class="public-item"><b>${esc(x.title)}</b><small>${x.createdAt?.toDate?.().toLocaleDateString("bn-BD")||""}</small>${delBtn("news",x.id)}</article>`).join(""):"এখনো কোনো খবর নেই।";
-  $("newsTicker").innerHTML=items.length?items.map(x=>`<span>📌 ${esc(x.title)}</span>`).join('<span class="ticker-sep">◆</span>'):"ওয়েবসাইটের সর্বশেষ খবর ও ঘোষণা এখানে দেখা যাবে।";
-  $("photoGallery").innerHTML=photos.docs.length?photos.docs.map(d=>{const x=d.data();return `<figure class="gallery-card"><img src="${esc(imageSrc(x.url))}" alt="${esc(x.title)}" loading="lazy" data-view><figcaption>${esc(x.title)} ${delBtn("galleryPhotos",d.id)}</figcaption></figure>`}).join(""):mediaState("photo");
-  $("videoGallery").innerHTML=videos.docs.length?videos.docs.map(d=>{const x=d.data(),embed=youtubeEmbed(x.url);return `<article class="gallery-card video-card">${embed?`<iframe src="${esc(embed)}" title="${esc(x.title)}" loading="lazy" allowfullscreen></iframe>`:`<video controls preload="metadata" src="${esc(safeUrl(x.url))}"></video>`}<b>${esc(x.title)}</b>${delBtn("galleryVideos",d.id)}</article>`}).join(""):mediaState("video");
-  $("liveClasses").innerHTML=lives.docs.length?lives.docs.map(d=>{const x=d.data(),u=safeUrl(x.url);return `<article class="panel live-card"><span class="tag">অনলাইন ক্লাস</span><h3>${esc(x.title)}</h3><p><b>সময়:</b> ${esc(x.date||"সময় নির্ধারিত নয়")}</p><p>${esc(x.details||"")}</p>${u?`<a class="btn" href="${esc(u)}" target="_blank" rel="noopener">লাইভ ক্লাসে যুক্ত হও</a>`:""}${delBtn("liveClasses",d.id)}</article>`}).join(""):mediaState("live");
+function renderPublic(snaps,changedIndex=null){
+ if(isAdmin)adminUI.setPublished(snaps.map(s=>s?s.docs.map(d=>({...d.data(),id:d.id})):[]));
+ const render=(i,draw)=>{if(snaps[i]&&(changedIndex===null||changedIndex===i))draw(snaps[i].docs);};
+ render(0,docs=>setPublicCards("publicNotices",docs,"এখনো কোনো নোটিশ প্রকাশ করা হয়নি।",d=>{
+  const x=d.data();return {markup:`<article class="public-item"><b>${esc(x.title)}</b><p>${esc(x.body||"")}</p><small>${x.createdAt?.toDate?.().toLocaleDateString("bn-BD")||""}</small><span data-public-admin></span></article>`,adminMarkup:delBtn("notices",d.id)};
+ }));
+ render(1,docs=>{
+  setPublicCards("publicNews",docs,"এখনো কোনো খবর নেই।",d=>{const x=d.data();return {markup:`<article class="public-item"><b>${esc(x.title)}</b><small>${x.createdAt?.toDate?.().toLocaleDateString("bn-BD")||""}</small><span data-public-admin></span></article>`,adminMarkup:delBtn("news",d.id)};});
+  setPublicHTML("newsTicker",docs.length?docs.map(d=>`<span class="fcc-ticker-item"><svg class="fcc-decor-icon" aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg> ${esc(d.data().title)}</span>`).join('<span class="ticker-sep" aria-hidden="true"></span>'):"ওয়েবসাইটের সর্বশেষ খবর ও ঘোষণা এখানে দেখা যাবে।");
+  $("newsTicker").classList.toggle("ticker-moving",docs.length>0);
+ });
+ render(2,docs=>setPublicCards("photoGallery",docs,mediaState("photo"),d=>{const x=d.data(),src=imageSrc(x.url);return {markup:`<figure class="gallery-card">${src?`<img src="${esc(src)}" alt="${esc(x.title)}" loading="lazy" decoding="async" data-view>`:""}<figcaption>${esc(x.title)} <span data-public-admin></span></figcaption></figure>`,adminMarkup:delBtn("galleryPhotos",d.id)};}));
+ render(3,docs=>setPublicCards("videoGallery",docs,mediaState("video"),d=>{
+  const x=d.data(),embed=youtubeEmbed(x.url),url=safeUrl(x.url),id=embed.split("/").pop();
+  const media=embed?`<button type="button" class="video-facade" data-video-embed="${esc(embed)}" data-video-title="${esc(x.title)}" aria-label="ভিডিও খুলুন: ${esc(x.title)}"><img src="https://i.ytimg.com/vi/${esc(id)}/hqdefault.jpg" alt="" loading="lazy" decoding="async"><span class="video-facade-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M9 5v14l11-7z"/></svg></span></button>`:url?`<video controls preload="none" playsinline src="${esc(url)}"></video>`:"";
+  const fallback=embed?`<a class="video-fallback" href="https://www.youtube.com/watch?v=${esc(id)}" target="_blank" rel="noopener noreferrer">YouTube-এ দেখুন ↗</a>`:(url?`<a class="video-fallback" href="${esc(url)}" target="_blank" rel="noopener noreferrer">ভিডিও লিংক খুলুন ↗</a>`:"");
+  return {markup:`<article class="gallery-card video-card">${media}<b>${esc(x.title)}</b>${fallback}<span data-public-admin></span></article>`,adminMarkup:delBtn("galleryVideos",d.id)};
+ }));
+ render(4,docs=>setPublicCards("liveClasses",docs,mediaState("live"),d=>{const x=d.data(),u=safeUrl(x.url);return {markup:`<article class="panel live-card"><span class="tag">অনলাইন ক্লাস</span><h3>${esc(x.title)}</h3><p><b>সময়:</b> ${esc(x.date||"সময় নির্ধারিত নয়")}</p><p>${esc(x.details||"")}</p>${u?`<a class="btn" href="${esc(u)}" target="_blank" rel="noopener">লাইভ ক্লাসে যুক্ত হও</a>`:""}<span data-public-admin></span></article>`,adminMarkup:delBtn("liveClasses",d.id)};}));
+}
+function startPublicCollection(index){
+ if(publicStarted.has(index))return;
+ publicStarted.add(index);
+ if(index===2&&photoObserver){photoObserver.disconnect();photoObserver=null;}
+ const name=contentCollections[index],ref=query(collection(db,name),orderBy("createdAt","desc"),...(name==="galleryPhotos"?[limit(24)]:[]));
+ onSnapshot(ref,snap=>{publicSnaps[index]=snap;renderPublic(publicSnaps,index);},err=>{
+  console.warn("Public content unavailable",name,err.code||err.message);
+  // Do not erase previously loaded public material if one listener fails.
+  if(publicSnaps[index])return;
+  const ids=["publicNotices","publicNews","photoGallery","videoGallery","liveClasses"];
+  setPublicHTML(ids[index],index<2?"তথ্য এই মুহূর্তে দেখানো যাচ্ছে না।":mediaState("error"));
+  if(index===1)setPublicHTML("newsTicker","সর্বশেষ খবর এই মুহূর্তে দেখানো যাচ্ছে না।");
+ });
 }
 function watchPublic(){
- live(contentCollections.map(c=>query(collection(db,c),orderBy("createdAt","desc"),...(c==="galleryPhotos"?[limit(24)]:[]))),renderPublic,
-  e=>{console.error(e);["publicNotices","publicNews"].forEach(id=>{if($(id))$(id).textContent="তথ্য এই মুহূর্তে দেখানো যাচ্ছে না।";});["photoGallery","videoGallery","liveClasses"].forEach(id=>{if($(id))$(id).innerHTML=mediaState("error");});});
+ [0,1,3,4].forEach(startPublicCollection);
+ // Photo documents contain large embedded JPEGs. Don't read them until the
+ // gallery is close to the viewport, or an admin needs published content.
+ const gallery=$("gallery");
+ if(!gallery||!("IntersectionObserver" in window)||location.hash==="#gallery")startPublicCollection(2);
+ else{
+  photoObserver=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting))startPublicCollection(2);},{rootMargin:"850px 0px"});
+  photoObserver.observe(gallery);
+  window.addEventListener("hashchange",()=>{if(location.hash==="#gallery")startPublicCollection(2);});
+ }
+ const ticker=$("newsTicker");
+ if(ticker&&"IntersectionObserver" in window){
+  const observer=new IntersectionObserver(entries=>ticker.classList.toggle("ticker-visible",entries.some(entry=>entry.isIntersecting)));
+  observer.observe(ticker.closest(".ticker-section"));
+ }else ticker?.classList.add("ticker-visible");
+ document.addEventListener("visibilitychange",()=>ticker?.classList.toggle("ticker-paused",document.hidden));
 }
 function adminOnly(){if(!currentUser||!isAdmin)throw new Error("শুধু অ্যাডমিন এই কাজ করতে পারবেন।");}
 function bindPublish(formId,collectionName,fields){
@@ -247,7 +371,7 @@ $("liveForm").addEventListener("submit",async e=>{const form=e.currentTarget;
  e.preventDefault();try{adminOnly();const f=new FormData(e.currentTarget),url=safeUrl(f.get("url"));if(!url)throw new Error("সঠিক https ক্লাস লিংক দিন।");await addDoc(collection(db,"liveClasses"),{title:String(f.get("title")).trim(),date:String(f.get("date")),url,details:String(f.get("details")||"").trim(),createdAt:serverTimestamp(),createdBy:currentUser.uid});form.reset();message("contentMessage","লাইভ ক্লাস প্রকাশ হয়েছে।");}catch(err){message("contentMessage",friendly(err),true);}
 });
 const openProfile=initProfile({auth,db,compressImage,onPayFee:openStudentPayment});
-const adminUI=initAdminDashboard({root:$("adminArea"),onAdmission:reviewAdmission,onAdmissionFee:assignAdmissionFee,onEnableAdmissionFeature:enableAdmissionFeature,onPayment:reviewPayment,onProfile:openProfile,onStudentProfile:readAdminStudentProfile,onNotify:toast});
+const adminUI=initAdminDashboard({root:$("adminArea"),onAdmission:reviewAdmission,onAdmissionFee:assignAdmissionFee,onEnableAdmissionFeature:enableAdmissionFeature,onEnableMonthlyPaymentGuard:enableMonthlyPaymentGuard,onPayment:reviewPayment,onProfile:openProfile,onStudentProfile:readAdminStudentProfile,onNotify:toast});
 watchPublic();
 window.appReady=true;
 
@@ -262,6 +386,21 @@ function showAuthState(user){
  if(user)closeAuth();
 }
 
+function finishPortalLoading(owner){
+ if(currentUser!==owner)return;
+ $("portalLoading")?.classList.add("hidden");
+ $("portalLoadError")?.classList.add("hidden");
+ $("adminArea").classList.toggle("hidden",!isAdmin);
+ $("studentArea").classList.toggle("hidden",isAdmin);
+}
+function failPortalLoading(owner,err){
+ if(currentUser!==owner)return;
+ const loading=$("portalLoading"),error=$("portalLoadError"),detail=friendly(err);
+ if(loading&&!loading.classList.contains("hidden")){
+  loading.classList.add("hidden");
+  if(error){error.textContent=detail+" পেজটি রিফ্রেশ করে আবার চেষ্টা করুন।";error.classList.remove("hidden");}
+ }else toast(detail);
+}
 onAuthStateChanged(auth,async user=>{
  showAuthState(user);
  currentUser=user; isAdmin=false;
@@ -269,16 +408,20 @@ onAuthStateChanged(auth,async user=>{
  $("adminArea").classList.add("hidden");$("studentArea").classList.add("hidden");adminUI.clear();
  const paymentBox=$("paymentFormBox");if(paymentBox?.open)paymentBox.close();else paymentBox?.remove();
  studentLatest=null;studentFeeState.clear();renderAdmissionFeeds([]);setAdmissionFeature({available:false,enabled:false,loading:true});
+ setMonthlyPaymentGuard({available:false,enabled:false,legacy:false,loading:true});
  $("verifyBox").classList.add("hidden");
+ $("portalLoading")?.classList.toggle("hidden",!user);
+ $("portalLoadError")?.classList.add("hidden");
+ $("welcomeName").textContent="স্বাগতম";
  ["studentList","admissionQueue","paymentQueue","myAdmission","myFees","myPayments"].forEach(id=>$(id).innerHTML="");
  if(publicSnaps)renderPublic(publicSnaps);
  if(!user){$("authPanel").classList.remove("hidden");$("userPanel").classList.add("hidden");return;}
  $("authPanel").classList.add("hidden");$("userPanel").classList.remove("hidden");$("authMessage").textContent="";
  $("userEmail").textContent=user.email||"";
  try{
-  const s=await getDoc(doc(db,"students",user.uid));if(currentUser!==user)return;
+  const [s,a]=await Promise.all([getDoc(doc(db,"students",user.uid)),getDoc(doc(db,"admins",user.uid))]);if(currentUser!==user)return;
   $("welcomeName").textContent="স্বাগতম, "+(s.exists()?s.data().name:(user.email||"শিক্ষার্থী"));
-  const a=await getDoc(doc(db,"admins",user.uid));if(currentUser!==user)return;isAdmin=a.exists()&&a.data().active===true;
+  isAdmin=a.exists()&&a.data().active===true;
   if(!isAdmin&&user.email===ADMIN_EMAIL){
    await user.reload();if(currentUser!==user)return;
    if(user.emailVerified){await user.getIdToken(true);if(currentUser!==user)return;isAdmin=true;}
@@ -290,20 +433,19 @@ onAuthStateChanged(auth,async user=>{
   if(currentUser!==user)return;
   $("openLogin").textContent=isAdmin?"অ্যাডমিন প্যানেল":"আমার অ্যাকাউন্ট";
   document.querySelector('nav a[href="#portal"]').textContent=isAdmin?"অ্যাডমিন পোর্টাল":"আমার পোর্টাল";
-  $("adminArea").classList.toggle("hidden",!isAdmin);
-  $("studentArea").classList.toggle("hidden",isAdmin);
   if(currentUser!==user)return;
-  const stopRecords=isAdmin?watchAdmin():watchStudent(),stopFeature=watchAdmissionFeature(user);
-  stopUser=()=>{stopRecords();stopFeature();};
+  const stopRecords=isAdmin?watchAdmin():watchStudent(),stopFeature=watchAdmissionFeature(user),stopMonthlyGuard=watchMonthlyPaymentGuard(user);
+  stopUser=()=>{stopRecords();stopFeature();stopMonthlyGuard();};
+  if(isAdmin)startPublicCollection(2);
   if(publicSnaps)renderPublic(publicSnaps);
   if(location.hash==="#portal")$("portal").scrollIntoView();
- }catch(err){toast(friendly(err));}
+ }catch(err){failPortalLoading(user,err);}
 });
 
 function watchStudent(){
  const owner=currentUser;
  const mine=name=>query(collection(db,name),where("uid","==",owner.uid));
- return live([mine("admissions"),mine("fees"),mine("paymentSubmissions")],snaps=>{if(currentUser===owner&&!isAdmin){studentLatest=snaps;renderStudent(snaps);}},e=>{if(currentUser===owner)toast(friendly(e));});
+ return live([mine("admissions"),mine("fees"),mine("paymentSubmissions")],snaps=>{if(currentUser===owner&&!isAdmin){studentLatest=snaps;renderStudent(snaps);finishPortalLoading(owner);}},e=>{if(currentUser===owner)failPortalLoading(owner,e);});
 }
 const isAdmissionFee=f=>f?.kind==="admission";
 function amountDue(f){return Math.max(0,Math.round((Number(f.amount||0)-Number(f.paidAmount||0))*100)/100);}
@@ -311,6 +453,65 @@ function feeLabel(f){return isAdmissionFee(f)?"ভর্তি ফি":f.month+"
 function statusBn(s){return s==="approved"?"অনুমোদিত":s==="rejected"?"বাতিল":s==="awaiting_payment"?"ভর্তি ফি পরিশোধ বাকি":"যাচাই অপেক্ষমাণ";}
 const payMethodLabel=m=>m==="Office Cash"?"অফিসে নগদ":m==="bKash"?"বিকাশ":m==="Nagad"?"নগদ":m;
 const pendingFor=(payments,f)=>payments.find(p=>p.feeId===f.id&&p.status==="pending"&&(!isAdmissionFee(f)||p.id===f.submissionId));
+function legacyPaymentCycle(payments,feeId){
+ // Hash the complete reviewed ID set rather than a timestamp; every completed
+ // approval or rejection advances the cycle, even when review timestamps tie.
+ return JSON.stringify(payments.filter(p=>p.feeId===feeId&&["approved","rejected"].includes(p.status)).map(p=>p.id).sort());
+}
+async function legacyMonthlySubmissionId(feeId,cycle){
+ // Existing deployed rules only permit students to CREATE, not overwrite, payment docs.
+ // The deterministic ID avoids accidental double-submission before the full rules migration.
+ const bytes=new TextEncoder().encode(JSON.stringify([feeId,cycle]));
+ const hash=await crypto.subtle.digest("SHA-256",bytes);
+ return "monthly-legacy-"+Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,"0")).join("");
+}
+async function recheckLegacyMonthlyGuard(owner){
+ if(!monthlyPaymentGuard.legacy)return;
+ // The old rules denied the listener, so a long-lived tab will not automatically
+ // learn about a rules publication. Recheck before prompting for or accepting cash.
+ try{
+  const snap=await getDocFromServer(doc(db,"settings","monthlyPaymentSafety"));
+  if(currentUser!==owner||isAdmin)throw new Error("লগইন সেশন পরিবর্তন হয়েছে।");
+  watchMonthlyPaymentGuard(owner); // restore a live listener under the newly published rules
+  setMonthlyPaymentGuard({available:true,enabled:snap.exists()&&snap.data().enabled===true,legacy:false,loading:false});
+ }catch(err){
+  if(err.code!=="permission-denied")throw err;
+  // A denied read under the previous rules is the expected compatibility path.
+ }
+}
+async function submitMonthlyPayment(owner,fee,record,cycle){
+ await recheckLegacyMonthlyGuard(owner);
+ if(!monthlyPaymentsReady())throw new Error("মাসিক পেমেন্ট সাময়িক বন্ধ আছে। একই টাকা আবার পাঠাবেন না; শিক্ষককে জানান।");
+ if(monthlyPaymentGuard.legacy){
+  const id=await legacyMonthlySubmissionId(fee.id,cycle);
+  if(currentUser!==owner||isAdmin)throw new Error("লগইন সেশন পরিবর্তন হয়েছে।");
+  const ref=doc(db,"paymentSubmissions",id);
+  try{return await setDoc(ref,record);}catch(err){
+   if(err.code==="permission-denied"){
+    let existing=null;try{existing=await getDocFromServer(ref);}catch{}
+    if(existing?.exists()&&existing.data().uid===owner.uid&&existing.data().feeId===fee.id)throw new Error("এই পেমেন্ট আবেদনটি ইতিমধ্যে জমা হয়েছে। পেমেন্ট ইতিহাস দেখুন।");
+   }
+   throw err;
+  }
+ }
+ const feeRef=doc(db,"fees",fee.id),lockRef=doc(db,"monthlyPaymentLocks",fee.id);
+ const paymentRef=doc(collection(db,"paymentSubmissions"));
+ return runTransaction(db,async tx=>{
+  const feeSnap=await tx.get(feeRef),lockSnap=await tx.get(lockRef);
+  if(!feeSnap.exists())throw new Error("এই মাসিক বেতনের রেকর্ড পাওয়া যায়নি।");
+  const fresh=feeSnap.data();
+  if(fresh.uid!==owner.uid||isAdmissionFee(fresh)||fresh.month!==fee.month||amountDue(fresh)!==amountDue(fee)||record.amount>amountDue(fresh))throw new Error("পেমেন্ট তথ্য পরিবর্তিত হয়েছে। আবার ফরম খুলুন।");
+  if(lockSnap.exists()){
+   const lock=lockSnap.data();
+   if(lock.uid!==owner.uid||lock.feeId!==fee.id||typeof lock.submissionId!=="string")throw new Error("পেমেন্ট রেকর্ড যাচাই করা যায়নি।");
+   const previous=await tx.get(doc(db,"paymentSubmissions",lock.submissionId));
+   if(!previous.exists()||previous.data().uid!==owner.uid||previous.data().feeId!==fee.id||!["approved","rejected"].includes(previous.data().status))throw new Error("এই বেতনের একটি পেমেন্ট ইতিমধ্যে যাচাইয়ের অপেক্ষায় আছে।");
+  }
+  if(currentUser!==owner||isAdmin)throw new Error("লগইন সেশন পরিবর্তন হয়েছে।");
+  tx.set(paymentRef,record);
+  tx.set(lockRef,{uid:owner.uid,feeId:fee.id,submissionId:paymentRef.id,updatedAt:serverTimestamp()});
+ });
+}
 function renderAdmissionFeeds(items){
  for(const id of ["homeAdmissionFeed","portalAdmissionFeed","profileAdmissionFeed"]){
   const el=$(id);if(!el)continue;
@@ -328,14 +529,14 @@ function renderStudent([admissionSnap,feeSnap,paySnap]){
  const myAdmissions=admissionSnap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
  const fees=feeSnap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.month||"").localeCompare(a.month||""));
  const payments=paySnap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
- studentFeeState.clear();fees.filter(f=>!isAdmissionFee(f)||admissionFeature.enabled).forEach(f=>studentFeeState.set(f.id,{fee:f,pending:pendingFor(payments,f)}));
+ studentFeeState.clear();fees.filter(f=>!isAdmissionFee(f)||admissionFeature.enabled).forEach(f=>studentFeeState.set(f.id,{fee:f,pending:pendingFor(payments,f),legacyCycle:legacyPaymentCycle(payments,f.id)}));
  const admissionItems=fees.filter(f=>admissionFeature.enabled&&isAdmissionFee(f)).map(f=>({fee:f,admission:myAdmissions.find(a=>a.id===f.admissionId),pending:pendingFor(payments,f),rejected:payments.some(p=>p.feeId===f.id&&p.status==="rejected")}));
  admissionItems.sort((a,b)=>Number(!amountDue(a.fee))-Number(!amountDue(b.fee)));
  renderAdmissionFeeds(admissionItems);
  $("myAdmission").innerHTML=myAdmissions.length?myAdmissions.map(a=>{const linked=admissionItems.find(i=>i.admission?.id===a.id);const status=linked&&!amountDue(linked.fee)&&a.status==="approved"?"ভর্তি নিশ্চিত":linked?.pending?"পেমেন্ট যাচাই চলছে":statusBn(a.status);return `<div class="queue-item"><b>${esc(a.course||"ভর্তি আবেদন")}</b><br>আবেদন নম্বর: ${esc(a.applicationNo||a.id)}<br>শিক্ষাবর্ষ: ${esc(a.academicYear||"") }<br>অবস্থা: ${esc(status)}</div>`;}).join(""):"এখনো কোনো ভর্তি আবেদন জমা দেওয়া হয়নি।";
  const due=fees.reduce((n,f)=>n+amountDue(f),0),paid=fees.reduce((n,f)=>n+Number(f.paidAmount||0),0);
  const monthly=fees.filter(f=>!isAdmissionFee(f));
- $("myFees").innerHTML=monthly.length?monthly.map(f=>{const d=amountDue(f),pending=pendingFor(payments,f),state=!d?"paid":pending?"pending":"due";return `<article class="monthly-fee-card" data-payment-state="${state}"><div><span class="admission-payment-tag">${!d?"পরিশোধিত":pending?"যাচাই চলছে":"বকেয়া"}</span><h4>${esc(f.month)} মাসের বেতন</h4><p>নির্ধারিত ${money(f.amount)} · পরিশোধ ${money(f.paidAmount)}</p></div><div class="admission-payment-amount"><strong>${money(d||f.paidAmount)}</strong><span>${d?"বকেয়া":"পরিশোধিত"}</span>${d&&!pending?`<button type="button" class="btn small" data-pay="${esc(f.id)}">পরিশোধ করুন</button>`:""}</div></article>`;}).join(""):'<p class="payment-empty">এখনো কোনো মাসিক বেতন নির্ধারণ করা হয়নি।</p>';
+ $("myFees").innerHTML=monthly.length?monthly.map(f=>{const d=amountDue(f),pending=pendingFor(payments,f),state=!d?"paid":pending?"pending":"due";return `<article class="monthly-fee-card" data-payment-state="${state}"><div><span class="admission-payment-tag">${!d?"পরিশোধিত":pending?"যাচাই চলছে":monthlyPaymentsReady()?"বকেয়া":monthlyPaymentGuard.loading?"লোড হচ্ছে…":"পেমেন্ট সাময়িক বন্ধ"}</span><h4>${esc(f.month)} মাসের বেতন</h4><p>নির্ধারিত ${money(f.amount)} · পরিশোধ ${money(f.paidAmount)}</p></div><div class="admission-payment-amount"><strong>${money(d||f.paidAmount)}</strong><span>${d?"বকেয়া":"পরিশোধিত"}</span>${d&&!pending&&monthlyPaymentsReady()?`<button type="button" class="btn small" data-pay="${esc(f.id)}">পরিশোধ করুন</button>`:""}</div></article>`;}).join(""):'<p class="payment-empty">এখনো কোনো মাসিক বেতন নির্ধারণ করা হয়নি।</p>';
  $("totalDue").textContent=money(due);$("totalPaid").textContent=money(paid);
  $("myFees").querySelectorAll("[data-pay]").forEach(b=>b.onclick=()=>openStudentPayment(b.dataset.pay));
  $("myPayments").innerHTML=payments.length?payments.map(p=>{const state=p.status==="approved"?"paid":p.status==="rejected"?"rejected":"pending",proof=p.receiptNo||p.trxId||(p.proofData?"স্ক্রিনশট":p.method==="Office Cash"?"অফিসে নগদ":"");return `<article class="payment-history-card" data-payment-state="${state}"><div><div class="payment-history-title"><strong>${esc(p.month==="admission"?"ভর্তি ফি":p.month+" মাসের বেতন")}</strong><span class="admission-payment-tag">${esc(statusBn(p.status))}</span></div><p>${esc(payMethodLabel(p.method))} · ${p.createdAt?.toDate?.().toLocaleDateString("bn-BD")||""}</p>${proof?`<small>${p.receiptNo?"রসিদ: ":p.trxId?"TrxID: ":""}${esc(proof)}</small>`:""}</div><strong class="payment-history-amount">${money(p.amount)}</strong></article>`;}).join(""):'<p class="payment-empty">কোনো পেমেন্ট আবেদন নেই।</p>';
@@ -343,13 +544,20 @@ function renderStudent([admissionSnap,feeSnap,paySnap]){
 }
 function normalizePhone(v){return String(v||"").replace(/[০-৯]/g,d=>String("০১২৩৪৫৬৭৮৯".indexOf(d))).replace(/[\s()-]/g,"").replace(/^(?:\+?88)(?=01)/,"");}
 function validProof(data){return typeof data==="string"&&data.length<=220000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(data);}
-function openStudentPayment(feeId){
- const entry=studentFeeState.get(feeId);
- if(!currentUser||isAdmin||!entry||entry.pending||!amountDue(entry.fee)){toast("এই মুহূর্তে নতুন পেমেন্ট জমা দেওয়া যাবে না।");return;}
+async function openStudentPayment(feeId){
+ const owner=currentUser,entry=studentFeeState.get(feeId);
+ if(!owner||isAdmin||!entry||entry.pending||!amountDue(entry.fee)||(!isAdmissionFee(entry.fee)&&!monthlyPaymentsReady())){toast("এই মুহূর্তে নতুন পেমেন্ট জমা দেওয়া যাবে না।");return;}
+ if(!isAdmissionFee(entry.fee)){
+  try{await recheckLegacyMonthlyGuard(owner);}
+  catch(err){toast(friendly(err));return;}
+  const fresh=studentFeeState.get(feeId);
+  if(currentUser!==owner||isAdmin||!fresh||fresh.pending||!amountDue(fresh.fee)||!monthlyPaymentsReady()){toast("মাসিক পেমেন্ট এই মুহূর্তে জমা দেওয়া যাবে না।");return;}
+  showPaymentForm(feeId,fresh.fee);return;
+ }
  showPaymentForm(feeId,entry.fee);
 }
 function showPaymentForm(feeId,fee){
- const owner=currentUser,due=amountDue(fee),admission=isAdmissionFee(fee);
+ const owner=currentUser,due=amountDue(fee),admission=isAdmissionFee(fee),legacyCycle=studentFeeState.get(feeId)?.legacyCycle||"[]";
  const old=$("paymentFormBox");if(old)old.remove();
  const box=document.createElement("dialog");box.id="paymentFormBox";box.className="payment-dialog";
  box.setAttribute("aria-labelledby","paymentFormTitle");
@@ -400,7 +608,7 @@ function showPaymentForm(feeId,fee){
   try{
    if(currentUser!==owner||isAdmin)throw new Error("লগইন সেশন পরিবর্তন হয়েছে।");
    const latest=studentFeeState.get(feeId);
-   if(!latest||latest.pending||amountDue(latest.fee)!==due||(admission&&latest.fee.submissionId!==fee.submissionId))throw new Error("পেমেন্ট তথ্য পরিবর্তিত হয়েছে। আবার ফরম খুলুন।");
+   if(!latest||latest.pending||amountDue(latest.fee)!==due||(admission&&latest.fee.submissionId!==fee.submissionId)||(!admission&&(!monthlyPaymentsReady()||latest.legacyCycle!==legacyCycle)))throw new Error("পেমেন্ট তথ্য পরিবর্তিত হয়েছে। আবার ফরম খুলুন।");
    if(!Number.isFinite(amount)||amount<1||amount>due||(admission&&amount!==due))throw new Error("সঠিক টাকার পরিমাণ লিখুন।");
    if(!isCash&&!/^01[3-9]\d{8}$/.test(senderPhone))throw new Error("সঠিক ১১ সংখ্যার মোবাইল নম্বর দিন।");
    if(!isCash&&!trxId&&!file)throw new Error("Transaction ID অথবা পেমেন্টের স্ক্রিনশট দিন।");
@@ -409,7 +617,7 @@ function showPaymentForm(feeId,fee){
    if(file){if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>8*1024*1024)throw new Error("সঠিক ছবি দিন (সর্বোচ্চ 8 MB)।");proofData=await compressImage(file,1280,220000);if(!validProof(proofData))throw new Error("স্ক্রিনশটটি পড়া যায়নি।");}
    if(currentUser!==owner||isAdmin)throw new Error("লগইন সেশন পরিবর্তন হয়েছে।");
    const record={uid:owner.uid,feeId,month:fee.month,amount,method,senderPhone,trxId,proofData,status:"pending",createdAt:serverTimestamp()};
-   if(admission){if(!fee.submissionId)throw new Error("ভর্তি ফি তথ্য অসম্পূর্ণ। শিক্ষককে জানান।");await setDoc(doc(db,"paymentSubmissions",fee.submissionId),record);}else await addDoc(collection(db,"paymentSubmissions"),record);
+   if(admission){if(!fee.submissionId)throw new Error("ভর্তি ফি তথ্য অসম্পূর্ণ। শিক্ষককে জানান।");await setDoc(doc(db,"paymentSubmissions",fee.submissionId),record);}else await submitMonthlyPayment(owner,fee,record,legacyCycle);
    if(currentUser===owner){toast(isCash?"নগদ পেমেন্টের আবেদন জমা হয়েছে। শিক্ষক নিশ্চিত করবেন।":"পেমেন্টের প্রমাণ জমা হয়েছে। যাচাইয়ের অপেক্ষায় আছে।");box.close();}
   }catch(err){if(box.isConnected)message("payMessage",friendly(err),true);}
   finally{busy=false;submit.disabled=false;submit.textContent="পেমেন্টের তথ্য জমা দিন";if(box.isConnected)$("paymentClose").disabled=false;}
@@ -423,7 +631,7 @@ function watchAdmin(){
   if(stopped||currentUser!==owner||!isAdmin||!latest)return;
   const records=latest.map(s=>s.docs.map(d=>({...d.data(),id:d.id})));
   records[0]=records[0].filter(s=>!adminUids.has(s.uid||s.id)&&s.email!==ADMIN_EMAIL);
-  adminUI.setRecordData(records);
+  adminUI.setRecordData(records);finishPortalLoading(owner);
  };
  // An inability to list optional admin-role records must not block the core dashboard.
  const stopRoles=onSnapshot(collection(db,"admins"),snap=>{
@@ -431,7 +639,7 @@ function watchAdmin(){
   snap.docs.forEach(d=>{if(d.data().active===true)adminUids.add(d.id);});show();
  },err=>console.warn("Admin list unavailable",err.code||err.message));
  const stopCore=live(["students","admissions","paymentSubmissions","fees"].map(c=>collection(db,c)),snaps=>{latest=snaps;show();},
-  err=>{if(!stopped&&currentUser===owner&&isAdmin)adminUI.error(friendly(err));});
+  err=>{if(!stopped&&currentUser===owner&&isAdmin){if(!$("portalLoading")?.classList.contains("hidden"))failPortalLoading(owner,err);else adminUI.error(friendly(err));}});
  return ()=>{stopped=true;stopRoles();stopCore();};
 }
 // Read only the student profile explicitly opened by the signed-in administrator.
@@ -486,11 +694,18 @@ async function reviewPayment(paymentId,approve){
   await runTransaction(db,async tx=>{
    const pRef=doc(db,"paymentSubmissions",paymentId),pSnap=await tx.get(pRef);
    if(!pSnap.exists()||pSnap.data().status!=="pending")throw new Error("এই পেমেন্টটি আগে থেকেই যাচাই করা হয়েছে।");
-   const p=pSnap.data(),fRef=doc(db,"fees",p.feeId),fSnap=await tx.get(fRef);
-   if(!fSnap.exists())throw new Error("সংশ্লিষ্ট ফি রেকর্ড পাওয়া যায়নি।");
+   const p=pSnap.data();
+   const rejectUnmatchedMonthly=reason=>{
+    if(approve||p.month==="admission")throw new Error(reason);
+    if(currentUser!==owner||!isAdmin)throw new Error("লগইন সেশন পরিবর্তন হয়েছে।");
+    tx.update(pRef,{status:"rejected",reviewedAt:serverTimestamp(),reviewedBy:reviewer});
+   };
+   if(typeof p.feeId!=="string"||!p.feeId||p.feeId.includes("/"))return rejectUnmatchedMonthly("সংশ্লিষ্ট ফি রেকর্ড পাওয়া যায়নি।");
+   const fRef=doc(db,"fees",p.feeId),fSnap=await tx.get(fRef);
+   if(!fSnap.exists())return rejectUnmatchedMonthly("সংশ্লিষ্ট ফি রেকর্ড পাওয়া যায়নি।");
    const f=fSnap.data(),isAdmission=isAdmissionFee(f);
-   if(f.uid!==p.uid||f.month!==p.month)throw new Error("পেমেন্ট ও শিক্ষার্থীর ফি রেকর্ড মিলছে না।");
-   if(!Number.isFinite(Number(p.amount))||!(Number(p.amount)>0))throw new Error("পেমেন্টের পরিমাণ সঠিক নয়।");
+   if(f.uid!==p.uid||f.month!==p.month)return rejectUnmatchedMonthly("পেমেন্ট ও শিক্ষার্থীর ফি রেকর্ড মিলছে না।");
+   if(approve&&(!Number.isFinite(Number(p.amount))||!(Number(p.amount)>0)))throw new Error("পেমেন্টের পরিমাণ সঠিক নয়।");
    let admissionRef=null,canonical=false;
    if(isAdmission){
     admissionRef=doc(db,"admissions",f.admissionId);

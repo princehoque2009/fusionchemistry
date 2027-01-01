@@ -243,3 +243,45 @@ body #admission .admission-fields input[type="file"]::file-selector-button,
 body .payment-dialog input[type="file"]::file-selector-button {
   border-radius: var(--fcc-action-radius);
 }
+
+/* Keep the existing gallery design while deferring third-party player loads. */
+.director-photo{height:auto;}
+.video-card .video-facade{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:16/9;padding:0;border:0;background:#102b4b;overflow:hidden;cursor:pointer;border-radius:0}
+.media-group .video-card .video-facade img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.84}
+.video-facade-play{position:relative;display:grid;place-items:center;width:52px;height:52px;border-radius:50%;color:#fff;background:#102b4bdb;box-shadow:0 4px 18px #0004}
+.video-facade:focus-visible{outline:3px solid #087fbd;outline-offset:-3px}
+.video-fallback{display:inline-block;padding:0 11px 11px;color:#087fbd;font-size:13px;text-decoration:underline}
+[data-public-admin]:empty{display:none}
+.ticker-track{animation-play-state:paused}
+.ticker-track:not(.ticker-moving){animation:none;min-width:0}
+.ticker-track.ticker-moving.ticker-visible:not(.ticker-paused){animation-play-state:running}
+.fcc-offline-notice{margin:12px auto;max-width:1120px}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.ticker-track{animation:none;transform:none;flex-wrap:wrap;min-width:0}}
+
+/* Static, low-cost skeletons occupy predictable space until each real snapshot. */
+.fcc-skeleton-status{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+.fcc-skeleton{display:block;background:#e7eef4;border-radius:7px}
+.fcc-skeleton-line{height:12px;max-width:100%}.fcc-skeleton-line.wide{width:86%}.fcc-skeleton-line.medium{width:65%}.fcc-skeleton-line.short{width:42%}
+.fcc-skeleton-row{display:grid;gap:9px;padding:15px 0;border-bottom:1px solid #eef2f6}.fcc-skeleton-row:last-child{border:0}
+.fcc-skeleton-ticker{width:clamp(120px,52vw,320px);height:13px;background:#dbeaf3;opacity:.7}
+.fcc-media-skeleton{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.fcc-media-skeleton.video{grid-template-columns:1fr}
+.fcc-media-skeleton-card{display:grid;gap:12px;padding:11px;border:1px solid #e5edf4;border-radius:9px;background:white;min-width:0}
+.fcc-media-skeleton .fcc-skeleton-media{height:150px;border-radius:5px}
+.fcc-media-skeleton.video .fcc-skeleton-media{height:auto;aspect-ratio:16/9}
+.fcc-live-skeleton,.fcc-portal-skeleton{grid-column:1/-1;display:grid;gap:13px;padding:22px;border:1px solid #e5edf4;border-radius:12px;background:white;min-height:180px}
+.fcc-portal-skeleton>span:first-child{font-size:14px;color:#64748b}
+.fcc-skeleton-button{width:125px;height:36px;border-radius:10px}
+@media(max-width:760px){.fcc-media-skeleton .fcc-skeleton-media{height:140px}.fcc-media-skeleton.video .fcc-skeleton-media{height:auto}}
+@media(max-width:380px){.fcc-media-skeleton .fcc-skeleton-media{height:115px}.fcc-media-skeleton.video .fcc-skeleton-media{height:auto}}
+
+/* Local Lucide / Feather stroke icons; see LICENSE-lucide.txt. */
+.fcc-decor-icon{display:block;flex:none}
+.orbit .fcc-decor-icon{width:48%;height:auto;max-width:110px}
+.course-symbol{color:#0875b3}
+.course-symbol.purple{color:#6747aa}
+.fcc-icon-heading{display:flex;align-items:center;gap:8px}
+.fcc-icon-heading .fcc-decor-icon{color:#0876b4}
+.fcc-ticker-item{display:inline-flex;align-items:center;gap:7px}
+.ticker-sep{display:inline-block;flex:none;width:5px;height:5px;border-radius:50%;background:#72c9f2}
+.fcc-duplicate-warning{align-items:center;gap:5px}

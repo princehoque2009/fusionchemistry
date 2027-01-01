@@ -1,0 +1,126 @@
+/* Single accessible navigation for desktop and mobile; no duplicate auth links. */
+:root {
+  --site-header-height: 80px;
+  --site-admin-nav-height: 58px;
+}
+
+.topbar { gap: 16px; }
+.topbar .brand { flex: 0 1 auto; min-width: 0; }
+.topbar .brand-logo { flex: none; }
+.topbar .brand > span { min-width: 0; }
+.topbar #openLogin { flex: none; white-space: nowrap; }
+
+.topbar #siteNav {
+  display: flex;
+  flex: 1 1 auto;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 13px;
+}
+.topbar #siteNav a {
+  padding: 5px 0;
+  white-space: nowrap;
+}
+
+.site-menu-toggle { display: none; }
+.topbar :is(a, button):focus-visible {
+  outline: 2px solid #0876b4;
+  outline-offset: 3px;
+}
+
+/* Existing section-specific constants are replaced by the actual header height. */
+#notice, #courses, #ssc-chemistry, #hsc-chemistry, #gallery, #live, #admission, #portal, #director, #contact, #footer,
+#homeAdmissionFeed, #portal:has(#adminArea:not(.hidden)), .adm {
+  scroll-margin-top: calc(var(--site-header-height) + 12px);
+}
+.adm-nav { top: var(--site-header-height); }
+.adm-panel {
+  scroll-margin-top: calc(var(--site-header-height) + var(--site-admin-nav-height) + 12px);
+}
+#admission .admission-fields :is(input, select, textarea) {
+  scroll-margin-top: calc(var(--site-header-height) + 16px);
+}
+
+@media (max-width: 1199px) {
+  .topbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 9px;
+    padding: 10px 18px;
+    min-height: 64px;
+  }
+  .topbar .brand { grid-column: 1; grid-row: 1; justify-self: start; }
+  .topbar #openLogin { grid-column: 2; grid-row: 1; justify-self: end; white-space: normal; max-width: 142px; }
+  .topbar .site-menu-toggle {
+    grid-column: 3; grid-row: 1;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    background: #fff;
+    color: #163c61;
+    border: 1px solid #dce5ef;
+    border-radius: 50%;
+    cursor: pointer;
+  }
+  .topbar .site-menu-toggle[hidden] { display: none; }
+  .topbar .site-menu-toggle[aria-expanded="true"] {
+    background: #edf6fb;
+    border-color: #b8d9ed;
+  }
+  /* Without JavaScript, links are still available in an inline navigation. */
+  .topbar #siteNav {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    justify-content: stretch;
+    gap: 4px 12px;
+  }
+  .topbar[data-nav-ready] #siteNav {
+    display: none;
+    position: absolute;
+    top: 100%;
+    inset-inline: 0;
+    max-height: calc(100vh - var(--site-header-height) - 10px);
+    max-height: calc(100dvh - var(--site-header-height) - 10px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 12px 18px;
+    background: #fff;
+    border-top: 1px solid #eaf0f6;
+    border-bottom: 1px solid #dce5ef;
+    box-shadow: 0 10px 20px #142c5210;
+  }
+  .topbar[data-nav-ready][data-menu-open] #siteNav { display: grid; }
+  .topbar #siteNav a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 9px 12px;
+    white-space: normal;
+    border-radius: 6px;
+    color: #253d59;
+    background: #f6f9fc;
+    font-size: 15px;
+  }
+}
+
+@media (max-width: 520px) {
+  .topbar {
+    padding: 9px 12px;
+    gap: 6px;
+  }
+  .topbar .brand { gap: 7px; }
+  .topbar .brand-logo { width: 38px; height: 38px; }
+  .topbar .brand > span { font-size: 13px; line-height: 1.24; overflow-wrap: anywhere; }
+  .topbar .brand small { display: none; }
+  .topbar #openLogin { max-width: 107px; min-height: 44px; padding: 7px 9px; font-size: 12px; line-height: 1.35; }
+  .topbar #siteNav { padding-inline: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}
