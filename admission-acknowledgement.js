@@ -17,50 +17,63 @@ const date = t => {
 export const acknowledgementAvailable = a => typeof a?.applicationNo === "string" && !!a.applicationNo.trim();
 export const acknowledgementButton = (id, admin=false) => admin ? `<button type="button" class="adm-btn ghost fcc-ack-button" data-admin-action="admission-acknowledgement" data-record="${escape(id)}">${icon} স্বীকৃতিপত্র PDF</button>` : `<button type="button" class="btn outline small fcc-ack-button" data-admission-ack="${escape(id)}">${icon} আবেদন স্বীকৃতিপত্র PDF</button>`;
 
-// Return only the few fields needed in this document; no photos, phone, UID,
-// addresses, family information, or payment details from the application.
+// Copy the submitted admission fields only. The PDF contains no login credentials,
+// internal UID, payment data, or unrelated profile records.
+const field = (v, fallback="Not provided") => typeof v==="string"&&v.trim()?v.trim():fallback;
+const photo = v => typeof v==="string"&&v.length<=150000&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/=]+$/.test(v)?v:"";
 export function confirmedApplication(application, ownerUid) {
   if (!ownerUid || application?.uid !== ownerUid || !acknowledgementAvailable(application)) return null;
   const submitted = date(application.createdAt);
   const status = Object.hasOwn(statuses,application.status) ? statuses[application.status] : "";
-  if (!submitted || !status || typeof application.fullName !== "string" || !application.fullName.trim() ||
-      typeof application.course !== "string" || !application.course.trim()) return null;
+  if (!submitted || !status || !field(application.fullName,"") || !field(application.course,"")) return null;
   return {
-    reference: application.applicationNo,
-    name: application.fullName,
-    course: application.course,
-    academicYear: String(application.academicYear || "Not recorded"),
-    submitted, status
+    reference: application.applicationNo, name: application.fullName,
+    course: application.course, academicYear: field(application.academicYear),
+    submitted, status, photo:photo(application.photoData),
+    dob:field(application.dateOfBirth||application.dob), phone:field(application.phone),
+    father:field(application.fatherName), mother:field(application.motherName),
+    guardian:field(application.guardian||application.guardianName), guardianPhone:field(application.guardianPhone),
+    institution:field(application.institution), className:field(application.className||application.currentClass),
+    exam:field(application.previousExam), result:field(application.previousResult), address:field(application.address)
   };
 }
+const fact = (label,value,wide=false) => `<div${wide?' class="fcc-ack-wide"':''}><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`;
 export function buildAcknowledgementPaper(a) {
   const paper = document.createElement("article");
   paper.className = "fcc-invoice-paper fcc-ack-paper";
   paper.setAttribute("data-copy-allow", "");
   paper.innerHTML = `
-    <header class="fcc-invoice-brand">
-      <div class="fcc-invoice-issuer"><img src="/logo.webp" alt="Fusion Chemistry Care" width="72" height="72"><div><strong>Fusion Chemistry Care</strong><span>Hazi Market, T N T Road</span><span>Shailkupa, Jhenaidah, Bangladesh</span><span>01307636781 · fusionchemistrycare@gmail.com</span></div></div>
-      <div class="fcc-invoice-reference"><span>APPLICATION REFERENCE</span><strong>${escape(a.reference)}</strong><span>Student copy</span></div>
+    <header class="fcc-ack-letterhead">
+      <div class="fcc-ack-issuer"><img src="/logo.webp" alt="Fusion Chemistry Care" width="68" height="68"><div><strong>Fusion Chemistry Care</strong><span>ফিউশন কেমিস্ট্রি কেয়ার</span><small>Hazi Market, T N T Road, Shailkupa, Jhenaidah</small><small>01307636781 · fusionchemistrycare@gmail.com</small></div></div>
+      <div class="fcc-ack-reference"><small>APPLICATION REFERENCE</small><strong>${escape(a.reference)}</strong><span>Submitted: ${escape(a.submitted)} (BD)</span></div>
     </header>
-    <div class="fcc-ack-heading"><span>ONLINE ADMISSIONS</span><h2>Application Acknowledgement</h2><p>অনলাইন ভর্তি আবেদন প্রাপ্তির স্বীকৃতিপত্র</p></div>
-    <p class="fcc-ack-statement">Fusion Chemistry Care acknowledges receipt of the online application identified above. This document confirms submission to the FCC portal, not admission or enrolment.</p>
-    <section class="fcc-ack-facts" aria-label="Application details">
-      <h3>Application details</h3>
-      <dl>
-        <div><dt>Applicant name</dt><dd>${escape(a.name)}</dd></div>
-        <div><dt>Course applied for</dt><dd>${escape(a.course)}</dd></div>
-        <div><dt>Academic year</dt><dd>${escape(a.academicYear)}</dd></div>
-        <div><dt>Submitted on (Dhaka time)</dt><dd>${escape(a.submitted)}</dd></div>
-        <div><dt>Application status at download</dt><dd>${escape(a.status)}</dd></div>
-      </dl>
+    <div class="fcc-ack-heading"><span>ONLINE ADMISSIONS · OFFICIAL APPLICATION RECORD</span><h2>Admission Application</h2><p>ভর্তি আবেদনপত্র ও প্রাপ্তির স্বীকৃতি</p></div>
+    <div class="fcc-ack-summary">
+      <div><span>Application status</span><strong>${escape(a.status)}</strong></div>
+      <div><span>Course applied for</span><strong>${escape(a.course)}</strong></div>
+      <div><span>Academic year</span><strong>${escape(a.academicYear)}</strong></div>
+    </div>
+    <section class="fcc-ack-section fcc-ack-personal">
+      <h3><span>01</span> Applicant information <small>শিক্ষার্থীর তথ্য</small></h3>
+      <div class="fcc-ack-person-layout"><dl class="fcc-ack-grid">
+        ${fact("Full name / পূর্ণ নাম",a.name,true)}
+        ${fact("Date of birth",a.dob)}${fact("Mobile number",a.phone)}
+        ${fact("Current & permanent address",a.address,true)}
+      </dl><div class="fcc-ack-photo">${a.photo?`<img src="${escape(a.photo)}" alt="Applicant photograph">`:'<span>Photograph unavailable</span>'}<small>Applicant photo</small></div></div>
     </section>
-    <section class="fcc-ack-instructions">
-      <h3>For the applicant</h3>
-      <p>Present this copy to your teacher or the FCC office. The application reference allows FCC staff to locate and verify the online submission. Check the student portal and follow the teacher's instructions about review, fees and next steps.</p>
-      <p><strong>শিক্ষকের কাছে এই PDF বা প্রিন্ট কপি উপস্থাপন করুন।</strong> আবেদন নম্বর দিয়ে শিক্ষক আপনার আবেদন যাচাই করতে পারবেন।</p>
+    <section class="fcc-ack-section">
+      <h3><span>02</span> Family & guardian <small>অভিভাবকের তথ্য</small></h3>
+      <dl class="fcc-ack-grid">${fact("Father’s name",a.father)}${fact("Mother’s name",a.mother)}${fact("Guardian’s name",a.guardian)}${fact("Guardian’s mobile",a.guardianPhone)}</dl>
     </section>
-    <p class="fcc-ack-disclaimer"><strong>Important:</strong> This is not an admission confirmation, enrolment certificate or proof of payment. The current portal record is authoritative.</p>
-    <div class="fcc-invoice-footer"><div><strong>Fusion Chemistry Care</strong><span>System-generated online application acknowledgement. Verify using the application reference in the FCC administration portal.</span><span>fusionchemistrycare.vercel.app</span></div><span class="fcc-invoice-page">Page 1</span></div>`;
+    <section class="fcc-ack-section">
+      <h3><span>03</span> Academic information <small>শিক্ষাগত তথ্য</small></h3>
+      <dl class="fcc-ack-grid">${fact("Educational institution",a.institution,true)}${fact("Current class",a.className)}${fact("Previous examination",a.exam)}${fact("Previous result",a.result)}</dl>
+    </section>
+    <section class="fcc-ack-verification">
+       <div><h3>For office use only</h3><p>Match the application reference and submitted information with the FCC admin portal before confirming admission. This document acknowledges submission only; it is not an admission confirmation or proof of payment.</p></div>
+       <div class="fcc-ack-sign"><span>Teacher / authorized officer signature</span><span>Date</span></div>
+    </section>
+    <div class="fcc-ack-foot"><div><strong>Fusion Chemistry Care · Student application record</strong><span>System-generated from the online application. Keep this copy private and present it to the teacher for verification.</span><span>fusionchemistrycare.vercel.app</span></div><span>Page 1</span></div>`;
   return paper;
 }
 
@@ -76,6 +89,11 @@ export async function downloadApplicationAcknowledgement({button, load, validSes
     if (!validSession()) return false;
     if (!application) { notify("যাচাই করা আবেদন পাওয়া যায়নি। পরে আবার চেষ্টা করুন।"); return false; }
     const paper = buildAcknowledgementPaper(application);
+    const applicantPhoto = paper.querySelector(".fcc-ack-photo img");
+    if(applicantPhoto) {
+      try { await applicantPhoto.decode(); }
+      catch { const label = document.createElement("span"); label.textContent = "Photograph unavailable"; applicantPhoto.replaceWith(label); }
+    }
     const {downloadInvoice} = await import("./invoice-download.js");
     if (!validSession()) return false;
     return await downloadInvoice(paper, application.reference + "-Acknowledgement", validSession);

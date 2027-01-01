@@ -209,21 +209,50 @@
 .fcc-ack-button:disabled{opacity:.6;cursor:wait}
 .fcc-ack-history{margin-top:10px}
 
-.fcc-ack-paper{font-family:Arial,"Hind Siliguri",sans-serif}
-.fcc-ack-heading{margin:10mm 0 6mm}
-.fcc-ack-heading>span{font-size:9pt;font-weight:700;color:#17618c;letter-spacing:.12em}
-.fcc-ack-heading h2{margin:2mm 0;font-size:23pt;color:#202831;line-height:1.15;letter-spacing:-.03em}
-.fcc-ack-heading p{margin:0;color:#3d4650;font-size:12pt}
-.fcc-ack-statement{margin:0 0 7mm;line-height:1.6}
-.fcc-ack-facts h3,.fcc-ack-instructions h3{margin:0 0 3mm;font-size:12pt;color:#17618c}
-.fcc-ack-facts dl{margin:0 0 8mm;border-top:1px solid #c8cdd1}
-.fcc-ack-facts dl>div{display:grid;grid-template-columns:42% minmax(0,1fr);gap:5mm;padding:3.4mm 0;border-bottom:1px solid #c8cdd1;align-items:baseline}
-.fcc-ack-facts dt{font-size:10pt;color:#5e6871;font-weight:600}
-.fcc-ack-facts dd{margin:0;font-weight:700;overflow-wrap:anywhere}
-.fcc-ack-instructions{padding:5mm 6mm;background:#f2f7fa;border-left:3px solid #17618c}
-.fcc-ack-instructions p{margin:2mm 0;font-size:10.5pt;line-height:1.55}
-.fcc-ack-disclaimer{margin:6mm 0 0;color:#4f5963;font-size:10pt;line-height:1.5}
-.fcc-ack-paper .fcc-invoice-footer{border-top:1px solid #c8cdd1;padding-top:5mm}
+/* Institutional A4 application record. All dimensions are on the document itself. */
+.fcc-ack-paper{font-family:Arial,"Hind Siliguri",sans-serif;padding:12mm 15mm 14mm;color:#223143;line-height:1.34}
+.fcc-ack-letterhead{display:flex;justify-content:space-between;align-items:flex-start;gap:7mm;border-bottom:3px solid #17618c;padding-bottom:5mm}
+.fcc-ack-issuer{display:flex;align-items:center;gap:4mm;min-width:0;flex:1 1 64%}
+.fcc-ack-issuer img{width:19mm;height:19mm;object-fit:contain;flex:none}
+.fcc-ack-issuer>div,.fcc-ack-reference{display:grid;gap:1mm;min-width:0}
+.fcc-ack-issuer strong{font-size:13.5pt;color:#142c52;line-height:1.1}
+.fcc-ack-issuer span{font:600 10.5pt/1.2 "Hind Siliguri",sans-serif;color:#45627a}
+.fcc-ack-issuer small{font-size:8.1pt;color:#4b5d6c}
+.fcc-ack-reference{flex:0 0 35%;text-align:right}
+.fcc-ack-reference small{font-size:7.8pt;letter-spacing:.08em;color:#536b7e;font-weight:700}
+.fcc-ack-reference strong{font-size:10.6pt;font-weight:700;overflow-wrap:anywhere;color:#142c52}
+.fcc-ack-reference span{font-size:8pt;color:#536b7e}
+.fcc-ack-heading{margin:5mm 0 4mm}
+.fcc-ack-heading>span{font-size:7.5pt;font-weight:700;color:#17618c;letter-spacing:.12em}
+.fcc-ack-heading h2{margin:1mm 0;font-size:24pt;color:#142c52;line-height:1.12;letter-spacing:-.025em}
+.fcc-ack-heading p{margin:0;color:#526779;font:600 12pt/1.3 "Hind Siliguri",sans-serif}
+.fcc-ack-summary{display:grid;grid-template-columns:1.05fr 1.35fr .8fr;gap:3mm;padding:3.2mm 4mm;background:#eef4f8;border:1px solid #d5e1ea;margin-bottom:4mm}
+.fcc-ack-summary>div{min-width:0}
+.fcc-ack-summary>div>span{display:block;font-size:8pt;color:#506b80;line-height:1.25;margin-bottom:1mm}
+.fcc-ack-summary strong{display:block;font-size:10pt;line-height:1.3;color:#183e5d;overflow-wrap:anywhere}
+.fcc-ack-section{margin:0 0 4mm}
+.fcc-ack-section h3{display:flex;gap:2mm;align-items:baseline;padding:2mm 0 1.8mm;border-bottom:1px solid #cad8e2;margin:0 0 2.2mm;font-size:11.5pt;line-height:1.25;color:#173f63}
+.fcc-ack-section h3>span{font-size:8pt;color:#17618c;font-weight:700}
+.fcc-ack-section h3 small{margin-left:auto;font:500 9pt/1.2 "Hind Siliguri",sans-serif;color:#526779}
+.fcc-ack-person-layout{display:grid;grid-template-columns:minmax(0,1fr) 35mm;gap:5mm;align-items:start}
+.fcc-ack-photo{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.5mm;padding:1.5mm;border:1px solid #d8e0e7;min-height:40mm;text-align:center;align-self:start}
+.fcc-ack-photo img{display:block;width:31mm;height:33mm;object-fit:contain;background:#f6f8fa}
+.fcc-ack-photo>span{font-size:8pt;color:#5e7182;padding:4mm 0}
+.fcc-ack-photo small{font-size:7.5pt;color:#607181}
+.fcc-ack-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2.5mm 6mm;margin:0}
+.fcc-ack-grid>div{min-width:0}
+.fcc-ack-grid .fcc-ack-wide{grid-column:1/-1}
+.fcc-ack-grid dt{font-size:8pt;color:#607487;font-weight:500;margin:0 0 .6mm}
+.fcc-ack-grid dd{font-size:10.1pt;color:#20354b;font-weight:600;line-height:1.3;margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.fcc-ack-verification{border:1px solid #cbd9e3;padding:3mm 4mm;margin:1mm 0 5mm;display:grid;gap:6mm}
+.fcc-ack-verification h3{font-size:10.5pt;color:#173f63;margin:0 0 1.5mm}
+.fcc-ack-verification p{font-size:9pt;color:#4a5d70;margin:0;line-height:1.4}
+.fcc-ack-sign{display:grid;grid-template-columns:2fr 1fr;gap:10mm;padding-top:4mm}
+.fcc-ack-sign span{border-top:1px solid #899dab;text-align:center;padding-top:1.6mm;font-size:8pt;color:#5b7080}
+.fcc-ack-foot{border-top:1px solid #c8d6e1;padding-top:3mm;margin-top:auto;display:flex;justify-content:space-between;align-items:flex-end;gap:5mm;font-size:8pt;line-height:1.4;color:#546779}
+.fcc-ack-foot>div{display:grid;gap:.8mm;max-width:88%}
+.fcc-ack-foot>span{white-space:nowrap}
+.fcc-ack-foot strong{color:#173f63}
 @media screen and (max-width:600px){
  .fcc-ack-success{align-items:flex-start;flex-direction:column}
  .fcc-ack-success .fcc-ack-button,.fcc-ack-history .fcc-ack-button{width:100%}
