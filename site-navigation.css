@@ -8,7 +8,7 @@
 .topbar .brand { flex: 0 1 auto; min-width: 0; }
 .topbar .brand-logo { flex: none; }
 .topbar .brand > span { min-width: 0; }
-.topbar #openLogin { flex: none; white-space: nowrap; }
+.topbar #openLogin { flex: none; white-space: nowrap; font-family: "Hind Siliguri", sans-serif; font-weight: 600; }
 
 .topbar #siteNav {
   display: flex;

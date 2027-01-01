@@ -1,5 +1,5 @@
 /* An application acknowledgement is not an admission decision or payment receipt.
-   Only a freshly read, owner-matched Firestore application reaches the renderer. */
+   Only a freshly read, access-checked Firestore application reaches the renderer. */
 const escape = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const icon = '<svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>';
 const statuses = {
@@ -15,7 +15,7 @@ const date = t => {
   }).format(d) : "";
 };
 export const acknowledgementAvailable = a => typeof a?.applicationNo === "string" && !!a.applicationNo.trim();
-export const acknowledgementButton = id => `<button type="button" class="btn outline small fcc-ack-button" data-admission-ack="${escape(id)}">${icon} আবেদন স্বীকৃতিপত্র PDF</button>`;
+export const acknowledgementButton = (id, admin=false) => admin ? `<button type="button" class="adm-btn ghost fcc-ack-button" data-admin-action="admission-acknowledgement" data-record="${escape(id)}">${icon} স্বীকৃতিপত্র PDF</button>` : `<button type="button" class="btn outline small fcc-ack-button" data-admission-ack="${escape(id)}">${icon} আবেদন স্বীকৃতিপত্র PDF</button>`;
 
 // Return only the few fields needed in this document; no photos, phone, UID,
 // addresses, family information, or payment details from the application.

@@ -238,7 +238,7 @@ $("admissionForm").addEventListener("submit",async e=>{
 });
 
 
-// Only a server-confirmed application belonging to the current student may be exported.
+// Only a server-confirmed application belonging to the student, or accessed by a verified admin, may be exported.
 function clearAdmissionAck(){
  const el=$("admissionAck");el.replaceChildren();el.classList.add("hidden");
 }
@@ -247,14 +247,17 @@ function showAdmissionAck(applicationId){
  el.innerHTML='<div><strong>আবেদন প্রাপ্তির স্বীকৃতিপত্র প্রস্তুত</strong><p>PDF ডাউনলোড করে শিক্ষককে দেখান। এটি ভর্তি নিশ্চিতকরণ নয়। পরে শিক্ষার্থী পোর্টাল থেকেও ডাউনলোড করতে পারবেন।</p></div>'+acknowledgementButton(applicationId);
  el.classList.remove("hidden");
 }
-async function showApplicationAcknowledgement(button){
- const owner=currentUser,id=button?.dataset.admissionAck;
- if(!owner||isAdmin||!id||id.includes("/"))return;
- const validSession=()=>currentUser===owner&&auth.currentUser===owner&&!isAdmin;
+async function showApplicationAcknowledgement(button, adminRecord=null){
+ const owner=currentUser,admin=isAdmin,id=adminRecord?.id||button?.dataset.admissionAck;
+ if(!owner||!button||!id||id.includes("/")||admin!==!!adminRecord)return;
+ const expectedUid=admin?adminRecord.uid:owner.uid;
+ if(!expectedUid)return;
+ const validSession=()=>currentUser===owner&&auth.currentUser===owner&&isAdmin===admin;
  await downloadApplicationAcknowledgement({button,validSession,notify:toast,load:async()=>{
   const snap=await getDocFromServer(doc(db,"admissions",id));
   if(!validSession()||!snap.exists())return null;
-  return confirmedApplication(snap.data(),owner.uid);
+  // Firestore independently enforces student ownership or admin authorization.
+  return confirmedApplication(snap.data(),expectedUid);
  }});
 }
 for(const containerId of ["admissionAck","myAdmission"]){
@@ -406,7 +409,7 @@ $("liveForm").addEventListener("submit",async e=>{const form=e.currentTarget;
  e.preventDefault();try{adminOnly();const f=new FormData(e.currentTarget),url=safeUrl(f.get("url"));if(!url)throw new Error("সঠিক https ক্লাস লিংক দিন।");await addDoc(collection(db,"liveClasses"),{title:String(f.get("title")).trim(),date:String(f.get("date")),url,details:String(f.get("details")||"").trim(),createdAt:serverTimestamp(),createdBy:currentUser.uid});form.reset();message("contentMessage","লাইভ ক্লাস প্রকাশ হয়েছে।");}catch(err){message("contentMessage",friendly(err),true);}
 });
 const openProfile=initProfile({auth,db,compressImage,onPayFee:openStudentPayment});
-const adminUI=initAdminDashboard({root:$("adminArea"),onAdmission:reviewAdmission,onAdmissionFee:assignAdmissionFee,onEnableAdmissionFeature:enableAdmissionFeature,onEnableMonthlyPaymentGuard:enableMonthlyPaymentGuard,onPayment:reviewPayment,onInvoice:showPaymentInvoice,onProfile:openProfile,onStudentProfile:readAdminStudentProfile,onNotify:toast});
+const adminUI=initAdminDashboard({root:$("adminArea"),onAdmission:reviewAdmission,onAdmissionFee:assignAdmissionFee,onEnableAdmissionFeature:enableAdmissionFeature,onEnableMonthlyPaymentGuard:enableMonthlyPaymentGuard,onPayment:reviewPayment,onInvoice:showPaymentInvoice,onAcknowledgement:showApplicationAcknowledgement,onProfile:openProfile,onStudentProfile:readAdminStudentProfile,onNotify:toast});
 watchPublic();
 window.appReady=true;
 
