@@ -106,3 +106,10 @@
  .monthly-fee-card{display:grid}
  .payment-history-card{align-items:flex-start;padding:12px}
 }
+
+/* Payment-method marks: bKash (Wikimedia Commons, bKash source), Nagad (WorldVectorLogo, Dec 2024). Marks identify manual transfer methods; no provider affiliation is implied. */
+.payment-dialog .payment-method{flex-direction:column;justify-content:center;text-align:center;gap:6px;padding:10px 5px}
+.payment-method-icon{width:54px;height:28px}
+.payment-method-icon img{display:block;width:100%;height:100%;object-fit:contain}
+.payment-method-icon.cash svg{width:24px;height:24px}
+@media(max-width:480px){.payment-method-icon{width:46px;height:25px}.payment-method-icon.cash svg{width:22px;height:22px}}
