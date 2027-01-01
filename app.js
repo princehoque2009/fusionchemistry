@@ -41,6 +41,25 @@ function live(queries,render,onError){
  return ()=>stops.forEach(stop=>stop());
 }
 let stopUser=()=>{};
+const studentFeeState=new Map();
+let admissionFeature={available:false,enabled:false,loading:true},studentLatest=null;
+function setAdmissionFeature(next){
+ admissionFeature=next;adminUI.setAdmissionFeature(next);
+ if(studentLatest&&currentUser&&!isAdmin)renderStudent(studentLatest);
+}
+function watchAdmissionFeature(owner){
+ setAdmissionFeature({available:false,enabled:false,loading:true});
+ return onSnapshot(doc(db,"settings","admissionPayments"),{includeMetadataChanges:true},snap=>{
+  if(currentUser===owner&&!snap.metadata.fromCache)setAdmissionFeature({available:true,enabled:snap.exists()&&snap.data().enabled===true,loading:false});
+ },()=>{if(currentUser===owner)setAdmissionFeature({available:false,enabled:false,loading:false});});
+}
+async function enableAdmissionFeature(){
+ try{
+  adminOnly();if(!admissionFeature.available)throw new Error("প্রথমে নতুন Firebase নিয়ম প্রকাশ করুন।");
+  await setDoc(doc(db,"settings","admissionPayments"),{enabled:true,updatedAt:serverTimestamp(),updatedBy:currentUser.uid});
+  toast("ভর্তি ফি ব্যবস্থা চালু হয়েছে।");return true;
+ }catch(err){toast(friendly(err));return false;}
+}
 
 // Free-plan photo handling: shrink the image in the browser and save it as text inside Firestore.
 // (A Firestore document can hold at most 1 MiB.)
@@ -225,8 +244,8 @@ $("videoForm").addEventListener("submit",async e=>{const form=e.currentTarget;
 $("liveForm").addEventListener("submit",async e=>{const form=e.currentTarget;
  e.preventDefault();try{adminOnly();const f=new FormData(e.currentTarget),url=safeUrl(f.get("url"));if(!url)throw new Error("সঠিক https ক্লাস লিংক দিন।");await addDoc(collection(db,"liveClasses"),{title:String(f.get("title")).trim(),date:String(f.get("date")),url,details:String(f.get("details")||"").trim(),createdAt:serverTimestamp(),createdBy:currentUser.uid});form.reset();message("contentMessage","লাইভ ক্লাস প্রকাশ হয়েছে।");}catch(err){message("contentMessage",friendly(err),true);}
 });
-const openProfile=initProfile({auth,db,compressImage});
-const adminUI=initAdminDashboard({root:$("adminArea"),onAdmission:reviewAdmission,onPayment:reviewPayment,onProfile:openProfile,onStudentProfile:readAdminStudentProfile,onNotify:toast});
+const openProfile=initProfile({auth,db,compressImage,onPayFee:openStudentPayment});
+const adminUI=initAdminDashboard({root:$("adminArea"),onAdmission:reviewAdmission,onAdmissionFee:assignAdmissionFee,onEnableAdmissionFeature:enableAdmissionFeature,onPayment:reviewPayment,onProfile:openProfile,onStudentProfile:readAdminStudentProfile,onNotify:toast});
 watchPublic();
 window.appReady=true;
 
@@ -246,7 +265,8 @@ onAuthStateChanged(auth,async user=>{
  currentUser=user; isAdmin=false;
  stopUser();stopUser=()=>{};
  $("adminArea").classList.add("hidden");$("studentArea").classList.add("hidden");adminUI.clear();
- $("paymentFormBox")?.remove();
+ const paymentBox=$("paymentFormBox");if(paymentBox?.open)paymentBox.close();else paymentBox?.remove();
+ studentLatest=null;studentFeeState.clear();renderAdmissionFeeds([]);setAdmissionFeature({available:false,enabled:false,loading:true});
  $("verifyBox").classList.add("hidden");
  ["studentList","admissionQueue","paymentQueue","myAdmission","myFees","myPayments"].forEach(id=>$(id).innerHTML="");
  if(publicSnaps)renderPublic(publicSnaps);
@@ -271,58 +291,127 @@ onAuthStateChanged(auth,async user=>{
   $("adminArea").classList.toggle("hidden",!isAdmin);
   $("studentArea").classList.toggle("hidden",isAdmin);
   if(currentUser!==user)return;
-  stopUser=isAdmin?watchAdmin():watchStudent();
+  const stopRecords=isAdmin?watchAdmin():watchStudent(),stopFeature=watchAdmissionFeature(user);
+  stopUser=()=>{stopRecords();stopFeature();};
   if(publicSnaps)renderPublic(publicSnaps);
   if(location.hash==="#portal")$("portal").scrollIntoView();
  }catch(err){toast(friendly(err));}
 });
 
 function watchStudent(){
- const mine=name=>query(collection(db,name),where("uid","==",currentUser.uid));
- return live([mine("admissions"),mine("fees"),mine("paymentSubmissions")],renderStudent,e=>toast(friendly(e)));
+ const owner=currentUser;
+ const mine=name=>query(collection(db,name),where("uid","==",owner.uid));
+ return live([mine("admissions"),mine("fees"),mine("paymentSubmissions")],snaps=>{if(currentUser===owner&&!isAdmin){studentLatest=snaps;renderStudent(snaps);}},e=>{if(currentUser===owner)toast(friendly(e));});
+}
+const isAdmissionFee=f=>f?.kind==="admission";
+function amountDue(f){return Math.max(0,Math.round((Number(f.amount||0)-Number(f.paidAmount||0))*100)/100);}
+function feeLabel(f){return isAdmissionFee(f)?"ভর্তি ফি":f.month+" মাসের বেতন";}
+function statusBn(s){return s==="approved"?"অনুমোদিত":s==="rejected"?"বাতিল":s==="awaiting_payment"?"ভর্তি ফি পরিশোধ বাকি":"যাচাই অপেক্ষমাণ";}
+const payMethodLabel=m=>m==="Office Cash"?"অফিসে নগদ":m==="bKash"?"বিকাশ":m==="Nagad"?"নগদ":m;
+const pendingFor=(payments,f)=>payments.find(p=>p.feeId===f.id&&p.status==="pending"&&(!isAdmissionFee(f)||p.id===f.submissionId));
+function renderAdmissionFeeds(items){
+ for(const id of ["homeAdmissionFeed","portalAdmissionFeed","profileAdmissionFeed"]){
+  const el=$(id);if(!el)continue;
+  el.classList.toggle("hidden",!items.length);
+  el.innerHTML=items.length?`<div class="admission-feed-head"><h3>ভর্তি ফি ও পেমেন্ট</h3><p>আপনার ব্যক্তিগত ভর্তি তথ্য</p></div>`+items.map(({fee:f,admission:a,pending,rejected})=>{
+   const due=amountDue(f),confirmed=!due;
+   return `<article class="admission-payment-card" data-payment-state="${confirmed?"paid":pending?"pending":"due"}">
+    <div><span class="admission-payment-tag">${confirmed?"ভর্তি নিশ্চিত":pending?"যাচাই চলছে":rejected?"পুনরায় জমা দিন":"বকেয়া"}</span><h4>${esc(a?.course||"ভর্তি ফি")}</h4><p>আবেদন নম্বর: ${esc(a?.applicationNo||"")}</p><small>${confirmed?"পেমেন্ট যাচাই হয়েছে। আপনার ভর্তি নিশ্চিত।":pending?"অ্যাডমিন টাকা গ্রহণ যাচাই করার পর ভর্তি নিশ্চিত হবে।":rejected?"পূর্বের পেমেন্ট অনুমোদিত হয়নি। তথ্য যাচাই করে আবার জমা দিন।":"ভর্তি নিশ্চিত করতে নির্ধারিত ফি পরিশোধ করুন।"}</small></div>
+    <div class="admission-payment-amount"><strong>${money(confirmed?f.amount:due)}</strong><span>${confirmed?"পরিশোধিত অর্থ":"পরিশোধযোগ্য অর্থ"}</span>${!confirmed&&!pending?`<button type="button" class="btn small" ${id==="profileAdmissionFeed"?'data-act="pay-fee" data-fee-id':'data-pay'}="${esc(f.id)}">Pay Now · পরিশোধ করুন</button>`:""}</div></article>`;
+  }).join(""):"";
+  if(id!=="profileAdmissionFeed")el.querySelectorAll("[data-pay]").forEach(b=>b.onclick=()=>openStudentPayment(b.dataset.pay));
+ }
 }
 function renderStudent([admissionSnap,feeSnap,paySnap]){
  const myAdmissions=admissionSnap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
- $("myAdmission").innerHTML=myAdmissions.length?myAdmissions.map(a=>`<div class="queue-item"><b>${esc(a.course||"ভর্তি আবেদন")}</b><br>আবেদন নম্বর: ${esc(a.applicationNo||a.id)}<br>শিক্ষাবর্ষ: ${esc(a.academicYear||"—")}<br>অবস্থা: ${esc(statusBn(a.status))}</div>`).join(""):"এখনো কোনো ভর্তি আবেদন জমা দেওয়া হয়নি।";
  const fees=feeSnap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.month||"").localeCompare(a.month||""));
- let due=0,paid=0;
- $("myFees").innerHTML=fees.length?`<table><thead><tr><th>মাস</th><th>নির্ধারিত</th><th>পরিশোধ</th><th>বকেয়া</th><th>পেমেন্ট</th></tr></thead><tbody>${fees.map(f=>{const p=Number(f.paidAmount||0),a=Number(f.amount||0),d=Math.max(0,a-p);due+=d;paid+=p;return `<tr><td>${esc(f.month)}</td><td>${money(a)}</td><td>${money(p)}</td><td>${money(d)}</td><td>${d?`<button class="btn small" data-pay="${esc(f.id)}">পেমেন্ট দিন</button>`:"পরিশোধিত"}</td></tr>`}).join("")}</tbody></table>`:"এখনো কোনো বেতন নির্ধারণ করা হয়নি।";
- $("totalDue").textContent=money(due);$("totalPaid").textContent=money(paid);
- $("myFees").querySelectorAll("[data-pay]").forEach(b=>b.onclick=()=>showPaymentForm(b.dataset.pay,fees.find(f=>f.id===b.dataset.pay)));
  const payments=paySnap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
- $("myPayments").innerHTML=payments.length?`<table><thead><tr><th>তারিখ</th><th>পরিমাণ</th><th>মাধ্যম</th><th>TrxID</th><th>অবস্থা</th></tr></thead><tbody>${payments.map(p=>`<tr><td>${p.createdAt?.toDate?.().toLocaleDateString("bn-BD")||"—"}</td><td>${money(p.amount)}</td><td>${esc(p.method)}</td><td>${esc(p.trxId||p.receiptNo||"অফিসে নগদ")}</td><td>${esc(statusBn(p.status))}</td></tr>`).join("")}</tbody></table>`:"কোনো পেমেন্ট আবেদন নেই।";
+ studentFeeState.clear();fees.filter(f=>!isAdmissionFee(f)||admissionFeature.enabled).forEach(f=>studentFeeState.set(f.id,{fee:f,pending:pendingFor(payments,f)}));
+ const admissionItems=fees.filter(f=>admissionFeature.enabled&&isAdmissionFee(f)).map(f=>({fee:f,admission:myAdmissions.find(a=>a.id===f.admissionId),pending:pendingFor(payments,f),rejected:payments.some(p=>p.feeId===f.id&&p.status==="rejected")}));
+ admissionItems.sort((a,b)=>Number(!amountDue(a.fee))-Number(!amountDue(b.fee)));
+ renderAdmissionFeeds(admissionItems);
+ $("myAdmission").innerHTML=myAdmissions.length?myAdmissions.map(a=>{const linked=admissionItems.find(i=>i.admission?.id===a.id);const status=linked&&!amountDue(linked.fee)&&a.status==="approved"?"ভর্তি নিশ্চিত":linked?.pending?"পেমেন্ট যাচাই চলছে":statusBn(a.status);return `<div class="queue-item"><b>${esc(a.course||"ভর্তি আবেদন")}</b><br>আবেদন নম্বর: ${esc(a.applicationNo||a.id)}<br>শিক্ষাবর্ষ: ${esc(a.academicYear||"") }<br>অবস্থা: ${esc(status)}</div>`;}).join(""):"এখনো কোনো ভর্তি আবেদন জমা দেওয়া হয়নি।";
+ const due=fees.reduce((n,f)=>n+amountDue(f),0),paid=fees.reduce((n,f)=>n+Number(f.paidAmount||0),0);
+ const monthly=fees.filter(f=>!isAdmissionFee(f));
+ $("myFees").innerHTML=monthly.length?monthly.map(f=>{const d=amountDue(f),pending=pendingFor(payments,f),state=!d?"paid":pending?"pending":"due";return `<article class="monthly-fee-card" data-payment-state="${state}"><div><span class="admission-payment-tag">${!d?"পরিশোধিত":pending?"যাচাই চলছে":"বকেয়া"}</span><h4>${esc(f.month)} মাসের বেতন</h4><p>নির্ধারিত ${money(f.amount)} · পরিশোধ ${money(f.paidAmount)}</p></div><div class="admission-payment-amount"><strong>${money(d||f.paidAmount)}</strong><span>${d?"বকেয়া":"পরিশোধিত"}</span>${d&&!pending?`<button type="button" class="btn small" data-pay="${esc(f.id)}">Pay Now · পরিশোধ করুন</button>`:""}</div></article>`;}).join(""):'<p class="payment-empty">এখনো কোনো মাসিক বেতন নির্ধারণ করা হয়নি।</p>';
+ $("totalDue").textContent=money(due);$("totalPaid").textContent=money(paid);
+ $("myFees").querySelectorAll("[data-pay]").forEach(b=>b.onclick=()=>openStudentPayment(b.dataset.pay));
+ $("myPayments").innerHTML=payments.length?payments.map(p=>{const state=p.status==="approved"?"paid":p.status==="rejected"?"rejected":"pending",proof=p.receiptNo||p.trxId||(p.proofData?"স্ক্রিনশট":p.method==="Office Cash"?"অফিসে নগদ":"");return `<article class="payment-history-card" data-payment-state="${state}"><div><div class="payment-history-title"><strong>${esc(p.month==="admission"?"ভর্তি ফি":p.month+" মাসের বেতন")}</strong><span class="admission-payment-tag">${esc(statusBn(p.status))}</span></div><p>${esc(payMethodLabel(p.method))} · ${p.createdAt?.toDate?.().toLocaleDateString("bn-BD")||""}</p>${proof?`<small>${p.receiptNo?"রসিদ: ":p.trxId?"TrxID: ":""}${esc(proof)}</small>`:""}</div><strong class="payment-history-amount">${money(p.amount)}</strong></article>`;}).join(""):'<p class="payment-empty">কোনো পেমেন্ট আবেদন নেই।</p>';
+
 }
-function statusBn(s){return s==="approved"?"অনুমোদিত":s==="rejected"?"বাতিল":"যাচাই অপেক্ষমাণ";}
+function normalizePhone(v){return String(v||"").replace(/[০-৯]/g,d=>String("০১২৩৪৫৬৭৮৯".indexOf(d))).replace(/[\s()-]/g,"").replace(/^(?:\+?88)(?=01)/,"");}
+function validProof(data){return typeof data==="string"&&data.length<=220000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(data);}
+function openStudentPayment(feeId){
+ const entry=studentFeeState.get(feeId);
+ if(!currentUser||isAdmin||!entry||entry.pending||!amountDue(entry.fee)){toast("এই মুহূর্তে নতুন পেমেন্ট জমা দেওয়া যাবে না।");return;}
+ showPaymentForm(feeId,entry.fee);
+}
 function showPaymentForm(feeId,fee){
- const due=Math.max(0,Number(fee.amount||0)-Number(fee.paidAmount||0));
- const old=document.getElementById("paymentFormBox");if(old)old.remove();
- const box=document.createElement("div");box.id="paymentFormBox";box.className="paybox";
- box.innerHTML=`<h4>${esc(fee.month)} মাসের বেতন পরিশোধ</h4>
- <p>বকেয়া: <b>${money(due)}</b></p>
- <div class="payment-number-box"><p><b>বিকাশ (Personal Send Money):</b> <strong>${PAYMENT.bkash}</strong></p><p><b>নগদ (Personal Send Money):</b> <strong>${PAYMENT.nagad}</strong></p></div>
- <p class="muted">বিকাশ/নগদে টাকা পাঠালে Transaction ID দিন। অফিসে সরাসরি নগদ টাকা দিলে “অফিসে নগদ” নির্বাচন করে আবেদন জমা দিন; অফিস থেকে টাকা গ্রহণ নিশ্চিত করার পর অ্যাডমিন হিসাব আপডেট করবেন।</p>
+ const owner=currentUser,due=amountDue(fee),admission=isAdmissionFee(fee);
+ const old=$("paymentFormBox");if(old)old.remove();
+ const box=document.createElement("dialog");box.id="paymentFormBox";box.className="payment-dialog";
+ box.setAttribute("aria-labelledby","paymentFormTitle");
+ box.innerHTML=`<div class="payment-dialog-head"><div><p class="payment-kicker">FUSION CHEMISTRY CARE</p><h3 id="paymentFormTitle">${esc(feeLabel(fee))} পরিশোধ</h3></div><button type="button" class="payment-close" id="paymentClose" aria-label="বন্ধ করুন">×</button></div>
+ <div class="payment-amount-summary"><div><span>পরিশোধযোগ্য অর্থ</span><strong>${money(due)}</strong></div><span class="admission-payment-tag">বকেয়া</span></div>
  <form id="payForm">
-  <label>পেমেন্টের মাধ্যম<select name="method" id="paymentMethod" required><option value="bKash">বিকাশ</option><option value="Nagad">নগদ</option><option value="Office Cash">অফিসে নগদ টাকা</option></select></label>
-  <div id="digitalPaymentFields"><label>যে নম্বর থেকে পাঠিয়েছেন<input name="senderPhone" id="senderPhone" required inputmode="tel" placeholder="01XXXXXXXXX"></label><label>Transaction ID<input name="trxId" id="trxId" required maxlength="80" placeholder="TrxID লিখুন"></label></div>
-  <label>টাকার পরিমাণ<input name="amount" type="number" min="1" max="${due}" value="${due}" required></label>
-  <button class="btn">পেমেন্ট আবেদন জমা দিন</button>
- </form><p class="message" id="payMessage"></p>`;
- $("myFees").after(box);
- const methodSelect=$("paymentMethod"),digitalFields=$("digitalPaymentFields"),senderInput=$("senderPhone"),trxInput=$("trxId");
- methodSelect.addEventListener("change",()=>{
-  const isCash=methodSelect.value==="Office Cash";
-  digitalFields.classList.toggle("hidden",isCash);
-  senderInput.required=!isCash;trxInput.required=!isCash;
- });
- $("payForm").onsubmit=async e=>{const form=e.currentTarget;e.preventDefault();const f=new FormData(e.currentTarget);try{
-  const amount=Number(f.get("amount")),method=f.get("method"),isCash=method==="Office Cash";
-  if(amount<=0||amount>due)throw new Error("বকেয়ার মধ্যে সঠিক টাকার পরিমাণ লিখুন।");
-  const trxId=isCash?"":String(f.get("trxId")||"").trim();
-  if(!isCash&&!trxId)throw new Error("বিকাশ/নগদ পেমেন্টের Transaction ID দিতে হবে।");
-  await addDoc(collection(db,"paymentSubmissions"),{uid:currentUser.uid,feeId,month:fee.month,amount,method,senderPhone:isCash?"":String(f.get("senderPhone")||"").trim(),trxId,status:"pending",createdAt:serverTimestamp()});
-  message("payMessage",isCash?"অফিসে নগদ জমার আবেদন জমা হয়েছে। অফিস থেকে টাকা গ্রহণ নিশ্চিত হলে হিসাব আপডেট হবে।":"পেমেন্ট আবেদন জমা হয়েছে। Transaction ID যাচাই শেষে হিসাব আপডেট হবে।");form.reset();
-  digitalFields.classList.remove("hidden");senderInput.required=true;trxInput.required=true;
- }catch(err){message("payMessage",friendly(err),true);}};
+  <fieldset id="paymentMethod" class="payment-methods"><legend>পেমেন্টের মাধ্যম নির্বাচন করুন</legend>
+   <label class="payment-method"><input name="method" type="radio" value="bKash" checked required><span class="payment-method-icon bkash" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M10 17h4M12 7v6m-3-3h6"/></svg></span><span><strong>bKash</strong><small>বিকাশ</small></span></label>
+   <label class="payment-method"><input name="method" type="radio" value="Nagad" required><span class="payment-method-icon nagad" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M10 17h4M9 10l3-3 3 3m-3-3v7"/></svg></span><span><strong>Nagad</strong><small>নগদ</small></span></label>
+   <label class="payment-method"><input name="method" type="radio" value="Office Cash" required><span class="payment-method-icon cash" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h1m10 0h1"/></svg></span><span><strong>Cash</strong><small>হাতে টাকা</small></span></label>
+  </fieldset>
+  <div class="payment-number-box" id="paymentDestination"><div><span id="paymentInstruction"></span><strong id="paymentDestinationNumber"></strong></div><button type="button" id="copyPaymentNumber" class="btn outline small">নম্বর কপি</button></div>
+  <div id="digitalPaymentFields"><h4>পেমেন্টের প্রমাণ</h4><label>যে নম্বর থেকে টাকা পাঠিয়েছেন<input name="senderPhone" id="senderPhone" required inputmode="tel" maxlength="22" placeholder="01XXXXXXXXX" autocomplete="tel"></label><label>Transaction ID<input name="trxId" id="trxId" maxlength="80" placeholder="TrxID লিখুন"></label><label>অথবা পেমেন্টের স্ক্রিনশট / রসিদের ছবি<input type="file" name="proof" id="paymentProof" accept="image/jpeg,image/png,image/webp"></label><small class="muted">Transaction ID অথবা স্ক্রিনশট অন্তত একটি দিন। সর্বোচ্চ 8 MB (JPG, PNG, WEBP)। শুধু লেনদেনের তথ্য দিন, PIN বা OTP কখনো দেবেন না।</small><img id="paymentPreview" class="hidden payment-preview" alt="নির্বাচিত পেমেন্ট স্ক্রিনশট"></div>
+  <label>টাকার পরিমাণ (৳)<input name="amount" type="number" min="1" max="${due}" value="${due}" step="${admission?"1":"0.01"}" ${admission?"readonly":""} required></label>
+  <p class="muted payment-review-note" id="paymentReviewNote"></p>
+  <button class="btn" type="submit">পেমেন্টের তথ্য জমা দিন</button>
+ </form><p class="message" id="payMessage" role="status" aria-live="polite"></p>`;
+ document.body.append(box);box.showModal();
+ const form=$("payForm"),submit=form.querySelector('button[type="submit"]'),methodSelect=$("paymentMethod"),digitalFields=$("digitalPaymentFields"),senderInput=$("senderPhone"),proofInput=$("paymentProof"),preview=$("paymentPreview");
+ let previewUrl="",busy=false;
+ function cleanup(){if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl="";}
+ box.addEventListener("close",()=>{cleanup();box.remove();});
+ box.addEventListener("cancel",event=>{if(busy)event.preventDefault();});
+ $("paymentClose").onclick=()=>{if(!busy)box.close();};
+ function methodUI(){
+  const selected=form.elements.method.value,isCash=selected==="Office Cash";
+  digitalFields.classList.toggle("hidden",isCash);senderInput.required=!isCash;
+  $("paymentDestination").classList.toggle("hidden",isCash);
+  $("paymentDestinationNumber").textContent=selected==="bKash"?PAYMENT.bkash:PAYMENT.nagad;
+  $("copyPaymentNumber").textContent="নম্বর কপি";
+  $("paymentInstruction").textContent=payMethodLabel(selected)+" · Personal Send Money";
+  $("paymentReviewNote").textContent=isCash?"অফিসে সরাসরি টাকা দিন। এই আবেদন শুধু নগদ পেমেন্টের তথ্য জানাবে; শিক্ষক টাকা হাতে পেলে অনুমোদন করবেন।":"উপরের নম্বরে টাকা পাঠিয়ে প্রমাণ জমা দিন। এটি স্বয়ংক্রিয় পেমেন্ট নয়; শিক্ষক টাকা গ্রহণ যাচাই করার পরই নিশ্চিত হবে।";
+ }
+ methodSelect.onchange=methodUI;methodUI();
+ $("copyPaymentNumber").onclick=async()=>{try{await navigator.clipboard.writeText($("paymentDestinationNumber").textContent);$("copyPaymentNumber").textContent="কপি হয়েছে";}catch{message("payMessage","নম্বরটি কপি করা যায়নি।",true);}};
+ proofInput.onchange=()=>{
+  cleanup();const file=proofInput.files?.[0];
+  preview.classList.add("hidden");preview.removeAttribute("src");
+  if(!file)return;
+  if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>8*1024*1024){proofInput.value="";message("payMessage","সঠিক ছবি দিন (সর্বোচ্চ 8 MB)।",true);return;}
+  previewUrl=URL.createObjectURL(file);preview.src=previewUrl;preview.classList.remove("hidden");message("payMessage","");
+ };
+ form.onsubmit=async e=>{
+  e.preventDefault();if(busy)return;
+  const f=new FormData(form),amount=Number(f.get("amount")),method=f.get("method"),isCash=method==="Office Cash";
+  const senderPhone=isCash?"":normalizePhone(f.get("senderPhone")),trxId=isCash?"":String(f.get("trxId")||"").trim(),file=isCash?null:proofInput.files?.[0];
+  busy=true;submit.disabled=true;submit.textContent="জমা হচ্ছে…";$("paymentClose").disabled=true;
+  try{
+   if(currentUser!==owner||isAdmin)throw new Error("লগইন সেশন পরিবর্তন হয়েছে।");
+   const latest=studentFeeState.get(feeId);
+   if(!latest||latest.pending||amountDue(latest.fee)!==due||(admission&&latest.fee.submissionId!==fee.submissionId))throw new Error("পেমেন্ট তথ্য পরিবর্তিত হয়েছে। আবার ফরম খুলুন।");
+   if(!Number.isFinite(amount)||amount<1||amount>due||(admission&&amount!==due))throw new Error("সঠিক টাকার পরিমাণ লিখুন।");
+   if(!isCash&&!/^01[3-9]\d{8}$/.test(senderPhone))throw new Error("সঠিক ১১ সংখ্যার মোবাইল নম্বর দিন।");
+   if(!isCash&&!trxId&&!file)throw new Error("Transaction ID অথবা পেমেন্টের স্ক্রিনশট দিন।");
+   if(trxId.length>80)throw new Error("সঠিক Transaction ID দিন।");
+   let proofData="";
+   if(file){if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>8*1024*1024)throw new Error("সঠিক ছবি দিন (সর্বোচ্চ 8 MB)।");proofData=await compressImage(file,1280,220000);if(!validProof(proofData))throw new Error("স্ক্রিনশটটি পড়া যায়নি।");}
+   if(currentUser!==owner||isAdmin)throw new Error("লগইন সেশন পরিবর্তন হয়েছে।");
+   const record={uid:owner.uid,feeId,month:fee.month,amount,method,senderPhone,trxId,proofData,status:"pending",createdAt:serverTimestamp()};
+   if(admission){if(!fee.submissionId)throw new Error("ভর্তি ফি তথ্য অসম্পূর্ণ। শিক্ষককে জানান।");await setDoc(doc(db,"paymentSubmissions",fee.submissionId),record);}else await addDoc(collection(db,"paymentSubmissions"),record);
+   if(currentUser===owner){toast(isCash?"নগদ পেমেন্টের আবেদন জমা হয়েছে। শিক্ষক নিশ্চিত করবেন।":"পেমেন্টের প্রমাণ জমা হয়েছে। যাচাইয়ের অপেক্ষায় আছে।");box.close();}
+  }catch(err){if(box.isConnected)message("payMessage",friendly(err),true);}
+  finally{busy=false;submit.disabled=false;submit.textContent="পেমেন্টের তথ্য জমা দিন";if(box.isConnected)$("paymentClose").disabled=false;}
+ };
 }
 
 function watchAdmin(){
@@ -352,35 +441,77 @@ async function readAdminStudentProfile(uid){
  return snap.exists()?snap.data():null;
 }
 async function reviewAdmission(id,approve){
+ if(approve&&admissionFeature.loading){toast("ভর্তি পেমেন্টের অবস্থা লোড হচ্ছে। একটু অপেক্ষা করুন।");return false;}
+ if(approve&&admissionFeature.enabled){toast("ভর্তি অনুমোদনের জন্য আগে ফি নির্ধারণ করুন।");return false;}
  try{
   adminOnly();const reviewer=currentUser.uid;
   await runTransaction(db,async tx=>{
-   const ref=doc(db,"admissions",id), snap=await tx.get(ref);
+   const ref=doc(db,"admissions",id),snap=await tx.get(ref);
+   if(approve&&admissionFeature.available){const flag=await tx.get(doc(db,"settings","admissionPayments"));if(flag.exists()&&flag.data().enabled===true)throw new Error("ভর্তি ফি নির্ধারণ করে পেমেন্ট যাচাই করুন।");}
    if(!snap.exists()||snap.data().status!=="pending")throw new Error("আবেদনটি আগেই যাচাই করা হয়েছে।");
    tx.update(ref,{status:approve?"approved":"rejected",reviewedAt:serverTimestamp(),reviewedBy:reviewer});
   });
   toast(approve?"ভর্তি আবেদন অনুমোদিত হয়েছে।":"ভর্তি আবেদন বাতিল হয়েছে।");return true;
  }catch(err){toast(friendly(err));return false;}
 }
+async function assignAdmissionFee(id,amount){
+ try{
+  adminOnly();const owner=currentUser,reviewer=owner.uid;
+  if(!admissionFeature.enabled)throw new Error("ভর্তি পেমেন্ট ব্যবস্থা এখনো চালু করা হয়নি।");
+  if(!Number.isSafeInteger(amount)||amount<1||amount>10000000)throw new Error("১ থেকে ১,০০,০০,০০০ টাকার মধ্যে পূর্ণ সংখ্যা দিন।");
+  await runTransaction(db,async tx=>{
+   const ref=doc(db,"admissions",id),feeRef=doc(db,"fees","admission_"+id),snap=await tx.get(ref),old=await tx.get(feeRef),feature=await tx.get(doc(db,"settings","admissionPayments"));
+   if(!feature.exists()||feature.data().enabled!==true)throw new Error("ভর্তি পেমেন্ট ব্যবস্থা এখনো চালু করা হয়নি।");
+   if(!snap.exists())throw new Error("ভর্তি আবেদন পাওয়া যায়নি।");
+   const a=snap.data(),previous=old.exists()?old.data():null;
+   if(!["pending","approved","awaiting_payment"].includes(a.status)||a.status==="approved"&&previous)throw new Error("এই ভর্তি আবেদনের ফি পরিবর্তন করা যাবে না।");
+   if(previous){
+    if(previous.uid!==a.uid||previous.admissionId!==id||previous.kind!=="admission"||Number(previous.paidAmount)>0)throw new Error("এই ভর্তি ফি পরিবর্তন করা যাবে না।");
+    if(previous.submissionId){const payment=await tx.get(doc(db,"paymentSubmissions",previous.submissionId));if(payment.exists())throw new Error("পেমেন্ট যাচাই না হওয়া পর্যন্ত ফি পরিবর্তন করা যাবে না।");}
+   }
+   if(currentUser!==owner||!isAdmin)throw new Error("লগইন সেশন পরিবর্তন হয়েছে।");
+   const submissionId=previous?.submissionId||doc(collection(db,"paymentSubmissions")).id;
+   tx.set(feeRef,{uid:a.uid,kind:"admission",admissionId:id,month:"admission",amount,paidAmount:0,submissionId,updatedAt:serverTimestamp(),createdBy:previous?.createdBy||reviewer});
+   tx.update(ref,{status:"awaiting_payment",feeId:feeRef.id,reviewedAt:serverTimestamp(),reviewedBy:reviewer});
+  });
+  toast("ভর্তি ফি নির্ধারণ হয়েছে। শিক্ষার্থী এখন পেমেন্ট জমা দিতে পারবে।");return true;
+ }catch(err){toast(friendly(err));return false;}
+}
 function table(headers,rows){return `<table><thead><tr>${headers.map(h=>`<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;}
 async function reviewPayment(paymentId,approve){
  try{
-  adminOnly();const reviewer=currentUser.uid;
+  adminOnly();const owner=currentUser,reviewer=owner.uid;
   await runTransaction(db,async tx=>{
    const pRef=doc(db,"paymentSubmissions",paymentId),pSnap=await tx.get(pRef);
    if(!pSnap.exists()||pSnap.data().status!=="pending")throw new Error("এই পেমেন্টটি আগে থেকেই যাচাই করা হয়েছে।");
    const p=pSnap.data(),fRef=doc(db,"fees",p.feeId),fSnap=await tx.get(fRef);
-   if(!fSnap.exists())throw new Error("সংশ্লিষ্ট বেতন রেকর্ড পাওয়া যায়নি।");
-   const f=fSnap.data();
-   // Never credit a different student's fee record, even if a forged request is submitted.
-   if(f.uid!==p.uid || f.month!==p.month)throw new Error("পেমেন্ট ও শিক্ষার্থীর বেতন রেকর্ড মিলছে না।");
-   if(!(Number(p.amount)>0))throw new Error("পেমেন্টের পরিমাণ সঠিক নয়।");
-   if(approve){const next=Number(f.paidAmount||0)+Number(p.amount);if(next>Number(f.amount))throw new Error("মোট জমা নির্ধারিত বেতনের বেশি হয়ে যাবে।");tx.update(fRef,{paidAmount:next,updatedAt:serverTimestamp()});}
-   const receiptNo=approve?`FCC-${Date.now().toString(36).toUpperCase()}`:"";
+   if(!fSnap.exists())throw new Error("সংশ্লিষ্ট ফি রেকর্ড পাওয়া যায়নি।");
+   const f=fSnap.data(),isAdmission=isAdmissionFee(f);
+   if(f.uid!==p.uid||f.month!==p.month)throw new Error("পেমেন্ট ও শিক্ষার্থীর ফি রেকর্ড মিলছে না।");
+   if(!Number.isFinite(Number(p.amount))||!(Number(p.amount)>0))throw new Error("পেমেন্টের পরিমাণ সঠিক নয়।");
+   let admissionRef=null,canonical=false;
+   if(isAdmission){
+    admissionRef=doc(db,"admissions",f.admissionId);
+    const admission=await tx.get(admissionRef);const a=admission.exists()?admission.data():null;
+    canonical=f.submissionId===paymentId;
+    if(approve&&(!canonical||!a||a.uid!==f.uid||a.feeId!==p.feeId||a.status!=="awaiting_payment"||amountDue(f)<1||Number(p.amount)!==amountDue(f)))throw new Error("ভর্তি ফি ও আবেদন মিলছে না।");
+    if(approve&&(!["bKash","Nagad","Office Cash"].includes(p.method)||(p.method!=="Office Cash"&&(!/^01[3-9]\d{8}$/.test(p.senderPhone||"")||(!String(p.trxId||"").trim()&&!validProof(p.proofData))))))throw new Error("পেমেন্ট প্রমাণ অসম্পূর্ণ।");
+   }
+   if(currentUser!==owner||!isAdmin)throw new Error("লগইন সেশন পরিবর্তন হয়েছে।");
+   const receiptRef=approve?doc(collection(db,"receipts")):null;
+   const receiptNo=approve?`FCC-${Date.now().toString(36).toUpperCase()}-${receiptRef.id.slice(0,5).toUpperCase()}`:"";
+   if(approve){
+    const next=Math.round((Number(f.paidAmount||0)+Number(p.amount))*100)/100;
+    if(next>Number(f.amount))throw new Error("মোট জমা নির্ধারিত ফি-র বেশি হয়ে যাবে।");
+    tx.update(fRef,{paidAmount:next,updatedAt:serverTimestamp()});
+    if(isAdmission)tx.update(admissionRef,{status:"approved",confirmedAt:serverTimestamp(),confirmedBy:reviewer,receiptNo});
+    tx.set(receiptRef,{paymentId,receiptNo,uid:p.uid,feeId:p.feeId,month:p.month,amount:p.amount,method:p.method,trxId:p.trxId||"",senderPhone:p.senderPhone||"",approvedBy:reviewer,createdAt:serverTimestamp()});
+   }else if(isAdmission&&canonical){
+    tx.update(fRef,{submissionId:doc(collection(db,"paymentSubmissions")).id,updatedAt:serverTimestamp()});
+   }
    tx.update(pRef,{status:approve?"approved":"rejected",reviewedAt:serverTimestamp(),reviewedBy:reviewer,...(approve?{receiptNo}:{})});
-   if(approve){const receiptRef=doc(collection(db,"receipts"));tx.set(receiptRef,{paymentId,receiptNo,uid:p.uid,feeId:p.feeId,month:p.month,amount:p.amount,method:p.method,trxId:p.trxId||"",senderPhone:p.senderPhone||"",approvedBy:reviewer,createdAt:serverTimestamp()});}
   });
-  toast(approve?"পেমেন্ট অনুমোদিত; বেতন হিসাব আপডেট হয়েছে।":"পেমেন্ট আবেদন বাতিল হয়েছে।");return true;
+  toast(approve?"পেমেন্ট অনুমোদিত; সংশ্লিষ্ট ভর্তি বা বেতন হিসাব আপডেট হয়েছে।":"পেমেন্ট আবেদন বাতিল হয়েছে।");return true;
  }catch(e){toast(friendly(e));return false;}
 }
 $("feeForm").addEventListener("submit",async e=>{

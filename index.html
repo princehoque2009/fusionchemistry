@@ -34,6 +34,7 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="copy-deterrent.css">
   <script defer src="copy-deterrent.js"></script>
+  <link rel="stylesheet" href="payment.css">
   <style>.form-grid .wide-field{grid-column:1/-1}.form-grid input[type=file]{padding:8px;background:#f8fbfd}</style>
 </head>
 <body>
@@ -54,6 +55,8 @@
   <div class="hero-art"><div class="orbit">⚛</div><div class="float-card">SSC • HSC<br><b>Chemistry</b></div></div>
  </div>
 </section>
+
+<section id="homeAdmissionFeed" class="admission-feed home-admission-feed hidden" aria-label="আমার ভর্তি ফি"></section>
 
 <section class="stats">
  <div><b>SSC</b><span>মাধ্যমিক রসায়ন</span></div><div><b>HSC</b><span>উচ্চমাধ্যমিক রসায়ন</span></div><div><b>MCQ</b><span>নিয়মিত অনুশীলন</span></div><div><b>PDF</b><span>নোট ও রিসোর্স</span></div>
@@ -124,8 +127,9 @@
      <section class="adm-card"><div class="adm-heading"><div><h3>সাম্প্রতিক কার্যক্রম</h3><p>সাম্প্রতিক ভর্তি ও পেমেন্ট আবেদন</p></div></div><div id="adminActivityList" class="adm-body"></div></section>
     </div>
     <div data-admin-panel="admissions" class="adm-panel hidden">
-     <section class="adm-card"><div class="adm-heading"><div><h3>ভর্তি আবেদন</h3><p>বিস্তারিত দেখুন, যাচাই করুন এবং সিদ্ধান্ত নিন।</p></div><span id="adminAdmissionCount" class="adm-count"></span></div>
-      <div class="adm-filters"><label>খুঁজুন<input id="adminAdmissionSearch" type="search" placeholder="নাম, মোবাইল, আবেদন নম্বর"></label><label>অবস্থা<select id="adminAdmissionFilter"><option value="pending">যাচাই অপেক্ষমাণ</option><option value="all">সব আবেদন</option><option value="approved">অনুমোদিত</option><option value="rejected">বাতিল</option></select></label></div>
+     <section class="adm-card"><div class="adm-heading"><div><h3>ভর্তি আবেদন</h3><p>আবেদন যাচাই করে ব্যক্তিগত ভর্তি ফি নির্ধারণ করুন। পেমেন্ট যাচাইয়ের পর ভর্তি নিশ্চিত হবে।</p></div><span id="adminAdmissionCount" class="adm-count"></span></div>
+      <div class="adm-filters"><label>খুঁজুন<input id="adminAdmissionSearch" type="search" placeholder="নাম, মোবাইল, আবেদন নম্বর"></label><label>অবস্থা<select id="adminAdmissionFilter"><option value="pending">যাচাই অপেক্ষমাণ</option><option value="all">সব আবেদন</option><option value="awaiting_payment">ফি পরিশোধ বাকি</option><option value="approved">ভর্তি নিশ্চিত / অনুমোদিত</option><option value="rejected">বাতিল</option></select></label></div>
+      <div id="admissionFeatureStatus" class="adm-admission-feature" role="status" aria-live="polite"></div>
       <div id="admissionQueue" class="adm-table table-wrap"></div>
      </section>
     </div>
@@ -151,7 +155,7 @@
      </section>
     </div>
     <div data-admin-panel="payments" class="adm-panel hidden">
-     <section class="adm-card"><div class="adm-heading"><div><h3>পেমেন্ট যাচাই ও ইতিহাস</h3><p>প্রেরক, ট্রানজ্যাকশন আইডি ও রসিদসহ সব আবেদন।</p></div><span id="adminPaymentCount" class="adm-count"></span></div>
+     <section class="adm-card"><div class="adm-heading"><div><h3>পেমেন্ট যাচাই ও ইতিহাস</h3><p>প্রেরক, স্ক্রিনশট, ট্রানজ্যাকশন আইডি ও রসিদসহ সব আবেদন।</p></div><span id="adminPaymentCount" class="adm-count"></span></div>
       <p class="adm-warning">অনুমোদনের আগে বিকাশ/নগদ অ্যাকাউন্টে টাকা পাওয়া গেছে কি না অথবা অফিসে নগদ গ্রহণ নিশ্চিত করুন।</p>
       <div class="adm-filters"><label>খুঁজুন<input id="adminPaymentSearch" type="search" placeholder="নাম, UID, TrxID, রসিদ"></label><label>অবস্থা<select id="adminPaymentFilter"><option value="pending">যাচাই অপেক্ষমাণ</option><option value="all">সব পেমেন্ট</option><option value="approved">অনুমোদিত</option><option value="rejected">বাতিল</option></select></label><label>মাধ্যম<select id="adminPaymentMethod"><option value="all">সব মাধ্যম</option><option value="bKash">বিকাশ</option><option value="Nagad">নগদ</option><option value="Office Cash">অফিসে নগদ</option></select></label></div>
       <div id="paymentQueue" class="adm-table table-wrap"></div>
@@ -174,10 +178,11 @@
    </div>
    <div id="studentArea" class="hidden">
     <h3>আমার ড্যাশবোর্ড</h3>
+    <div id="portalAdmissionFeed" class="admission-feed hidden" aria-label="আমার ভর্তি ফি"></div>
     <h4>আমার ভর্তি আবেদনের অবস্থা</h4><div id="myAdmission" class="stack"></div>
     <div class="student-cards"><div class="mini-card"><span>মোট বকেয়া</span><b id="totalDue">৳0</b></div><div class="mini-card"><span>মোট পরিশোধ</span><b id="totalPaid">৳0</b></div></div>
-    <h4>আমার বেতন তালিকা</h4><div id="myFees" class="table-wrap"></div>
-    <h4>পেমেন্টের ইতিহাস</h4><div id="myPayments" class="table-wrap"></div>
+    <h4>আমার মাসিক বেতন তালিকা</h4><div id="myFees" class="monthly-payment-list"></div>
+    <h4>পেমেন্টের ইতিহাস</h4><div id="myPayments" class="payment-history-list"></div>
    </div>
   </div>
  </div>

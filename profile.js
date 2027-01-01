@@ -55,7 +55,7 @@ function card(title, subtitle, content, actions = "") {
   return `<section class="pf-card"><div class="pf-heading"><div><h3>${title}</h3><p class="pf-muted">${subtitle}</p></div>${actions}</div><div class="pf-content">${content}</div></section>`;
 }
 
-export function initProfile({auth, db, compressImage}) {
+export function initProfile({auth, db, compressImage, onPayFee}) {
   const style = document.createElement("style");
   style.textContent = CSS;
   document.head.append(style);
@@ -87,6 +87,7 @@ export function initProfile({auth, db, compressImage}) {
         <div class="pf-status hidden" data-id="msg" data-tone="info" role="status" aria-live="polite"></div>
         <div class="pf-panel" data-panel="about">
           <section class="pf-card pf-heading"><div><span class="pf-tag">প্রোফাইল</span><h3 style="margin-top:8px">আপনার তথ্য এক নজরে</h3><p class="pf-muted">ব্যক্তিগত ও শিক্ষাগত তথ্য সহজে দেখুন ও পরিবর্তন করুন।</p></div><button type="button" class="pf-action" data-tab="edit">তথ্য সম্পাদনা</button></section>
+          <div id="profileAdmissionFeed" class="admission-feed hidden" aria-label="আমার ভর্তি ফি"></div>
           <div class="pf-panel" data-id="about"></div>
           <section class="pf-card pf-heading"><div><h3>বেতন ও ভর্তি</h3><p class="pf-muted">ভর্তি আবেদন, মাসিক বেতন ও পেমেন্ট দেখুন।</p></div><button class="pf-secondary" type="button" data-act="portal">পোর্টালে যান ↗</button></section>
         </div>
@@ -277,6 +278,9 @@ export function initProfile({auth, db, compressImage}) {
     switch(b.dataset.act){
       case "close": case "portal":
         if(mayLeave()){close();if(b.dataset.act==="portal")document.getElementById("portal")?.scrollIntoView();}
+        break;
+      case "pay-fee":
+        if(mayLeave()){close();onPayFee?.(b.dataset.feeId);}
         break;
       case "choosePhoto":el("file").click();break;
       case "cancelPhoto":clearPreview();say("ছবি পরিবর্তন বাতিল হয়েছে।");break;

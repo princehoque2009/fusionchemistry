@@ -48,22 +48,75 @@ service cloud.firestore {
       allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
       allow update, delete: if isAdmin();
     }
+    match /settings/admissionPayments {
+      allow get: if signedIn();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(["enabled","updatedAt","updatedBy"])
+        && request.resource.data.enabled == true
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow list, delete: if false;
+    }
+    function admissionPaymentsEnabled() {
+      return exists(/databases/$(database)/documents/settings/admissionPayments)
+        && get(/databases/$(database)/documents/settings/admissionPayments).data.enabled == true;
+    }
     match /fees/{id} {
       allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
-      allow create, update, delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && (request.resource.data.get("kind", "") != "admission" || admissionPaymentsEnabled());
+      allow delete: if isAdmin();
+    }
+    // Existing private payment collection; screenshot data never goes to a public bucket.
+    function paymentProofValid(p) {
+      let proof = p.get("proofData", "");
+      return proof is string && proof.size() <= 220000
+        && (proof == "" || proof.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+'));
+    }
+    function paymentFieldsValid(p) {
+      return p.keys().hasOnly(["uid","feeId","month","amount","method","senderPhone","trxId","proofData","status","createdAt"])
+        && p.keys().hasAll(["uid","feeId","month","amount","method","senderPhone","trxId","status","createdAt"])
+        && p.uid == request.auth.uid
+        && p.status == "pending"
+        && p.createdAt == request.time
+        && p.amount is number && p.amount >= 1
+        && p.feeId is string && p.feeId.size() <= 1500
+        && p.month is string
+        && p.senderPhone is string && p.senderPhone.size() <= 22
+        && p.trxId is string && p.trxId.size() <= 80
+        && paymentProofValid(p)
+        && (
+          (p.method == "Office Cash" && p.senderPhone == "" && p.trxId == "" && p.get("proofData", "") == "")
+          || (p.method in ["bKash", "Nagad"] && p.senderPhone.matches('01[3-9][0-9]{8}')
+            && (p.trxId.matches('.*[^ ].*') || p.get("proofData", "") != ""))
+        );
+    }
+    function admissionPaymentValid(id, p, f) {
+      return f.get("kind", "") != "admission" || (
+        admissionPaymentsEnabled()
+        && f.admissionId is string
+        && f.submissionId == id
+        && f.amount == p.amount
+        && f.paidAmount == 0
+        && p.month == "admission"
+        && exists(/databases/$(database)/documents/admissions/$(f.admissionId))
+        && get(/databases/$(database)/documents/admissions/$(f.admissionId)).data.uid == request.auth.uid
+        && get(/databases/$(database)/documents/admissions/$(f.admissionId)).data.feeId == p.feeId
+        && get(/databases/$(database)/documents/admissions/$(f.admissionId)).data.status == "awaiting_payment"
+      );
+    }
+    function paymentMatchesFee(id, p) {
+      let f = get(/databases/$(database)/documents/fees/$(p.feeId)).data;
+      return f.uid == request.auth.uid
+        && f.month == p.month
+        && p.amount <= (f.amount - f.paidAmount)
+        && admissionPaymentValid(id, p, f);
     }
     match /paymentSubmissions/{id} {
       allow create: if signedIn()
-        && request.resource.data.uid == request.auth.uid
-        && request.resource.data.status == "pending"
-        && request.resource.data.amount is number
-        && request.resource.data.amount > 0
-        && request.resource.data.feeId is string
+        && paymentFieldsValid(request.resource.data)
         && exists(/databases/$(database)/documents/fees/$(request.resource.data.feeId))
-        && get(/databases/$(database)/documents/fees/$(request.resource.data.feeId)).data.uid == request.auth.uid
-        && get(/databases/$(database)/documents/fees/$(request.resource.data.feeId)).data.month == request.resource.data.month
-        && request.resource.data.amount <= (get(/databases/$(database)/documents/fees/$(request.resource.data.feeId)).data.amount - get(/databases/$(database)/documents/fees/$(request.resource.data.feeId)).data.paidAmount)
-        && request.resource.data.method in ["bKash", "Nagad", "Office Cash"];
+        && paymentMatchesFee(id, request.resource.data);
       allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
       allow update, delete: if isAdmin();
     }
