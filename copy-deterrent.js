@@ -14,7 +14,7 @@
     '#admission > .section-title',
     '#director > .section-title', '#director .director-photo',
     '#director .director-info', '#director .inspiration-grid',
-    '#gallery > .section-title', '#gallery > h3',
+    '#gallery > .section-title', '#gallery .media-group-header',
     '#live > .section-title', '#contact > .section-title',
     '#contact .contact > div > h3',
     '#footer .fcc-footer-brandlink img', '#footer .fcc-footer-brandlink strong',
