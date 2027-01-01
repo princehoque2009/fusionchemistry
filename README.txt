@@ -48,7 +48,7 @@ In Admin Dashboard, use the student's UID from the student list and choose a mon
 - Admission form submissions include student photo, date of birth, parents/guardian details, course, academic year (2026-2027 through 2030-2031), institution, class, previous exam/result and address; admin can approve applications.
 - Student profiles and fees are private to the student and admins under the included rules.
 - Payment submission security rules verify that the fee belongs to the signed-in student, the month matches, and the submitted amount does not exceed the outstanding balance. Admin approval also checks the fee owner and month before crediting the balance.
-- Receipt records are stored in Firestore. Receipt records are stored in Firestore; a dedicated printable PDF receipt is not included in this version.
+- Receipt records are stored in Firestore. Approved payments have an official FCC-branded invoice in student and admin payment history. The invoice reads the matching immutable receipt from Firestore; use PDF / Print to print or save a PDF in the system print dialog. Pending and rejected payments cannot produce invoices.
 - PDF notes, video hosting, automated email/SMS notices, and online gateway integration are not configured yet. Photos are stored in Firestore.
 - For public launch, add Firebase App Check, configure authorized domains in Authentication, review privacy/consent text, and test using a separate student account.
 

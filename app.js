@@ -4,6 +4,7 @@ import { getFirestore, doc, setDoc, getDoc, getDocFromServer, addDoc, collection
 
 import { initProfile } from "./profile.js";
 import { initAdminDashboard } from "./admin.js";
+import { invoiceAvailable, invoiceButton, confirmedReceipt, openInvoice, closeInvoice } from "./invoice.js";
 import { validateSignupForm, validateAdmissionForm } from "./site-ui.js";
 
 // Firebase Web configuration supplied for Fusion Chemistry Care.
@@ -371,7 +372,7 @@ $("liveForm").addEventListener("submit",async e=>{const form=e.currentTarget;
  e.preventDefault();try{adminOnly();const f=new FormData(e.currentTarget),url=safeUrl(f.get("url"));if(!url)throw new Error("সঠিক https ক্লাস লিংক দিন।");await addDoc(collection(db,"liveClasses"),{title:String(f.get("title")).trim(),date:String(f.get("date")),url,details:String(f.get("details")||"").trim(),createdAt:serverTimestamp(),createdBy:currentUser.uid});form.reset();message("contentMessage","লাইভ ক্লাস প্রকাশ হয়েছে।");}catch(err){message("contentMessage",friendly(err),true);}
 });
 const openProfile=initProfile({auth,db,compressImage,onPayFee:openStudentPayment});
-const adminUI=initAdminDashboard({root:$("adminArea"),onAdmission:reviewAdmission,onAdmissionFee:assignAdmissionFee,onEnableAdmissionFeature:enableAdmissionFeature,onEnableMonthlyPaymentGuard:enableMonthlyPaymentGuard,onPayment:reviewPayment,onProfile:openProfile,onStudentProfile:readAdminStudentProfile,onNotify:toast});
+const adminUI=initAdminDashboard({root:$("adminArea"),onAdmission:reviewAdmission,onAdmissionFee:assignAdmissionFee,onEnableAdmissionFeature:enableAdmissionFeature,onEnableMonthlyPaymentGuard:enableMonthlyPaymentGuard,onPayment:reviewPayment,onInvoice:showPaymentInvoice,onProfile:openProfile,onStudentProfile:readAdminStudentProfile,onNotify:toast});
 watchPublic();
 window.appReady=true;
 
@@ -403,6 +404,7 @@ function failPortalLoading(owner,err){
 }
 onAuthStateChanged(auth,async user=>{
  showAuthState(user);
+ closeInvoice();
  currentUser=user; isAdmin=false;
  stopUser();stopUser=()=>{};
  $("adminArea").classList.add("hidden");$("studentArea").classList.add("hidden");adminUI.clear();
@@ -539,8 +541,29 @@ function renderStudent([admissionSnap,feeSnap,paySnap]){
  $("myFees").innerHTML=monthly.length?monthly.map(f=>{const d=amountDue(f),pending=pendingFor(payments,f),state=!d?"paid":pending?"pending":"due";return `<article class="monthly-fee-card" data-payment-state="${state}"><div><span class="admission-payment-tag">${!d?"পরিশোধিত":pending?"যাচাই চলছে":monthlyPaymentsReady()?"বকেয়া":monthlyPaymentGuard.loading?"লোড হচ্ছে…":"পেমেন্ট সাময়িক বন্ধ"}</span><h4>${esc(f.month)} মাসের বেতন</h4><p>নির্ধারিত ${money(f.amount)} · পরিশোধ ${money(f.paidAmount)}</p></div><div class="admission-payment-amount"><strong>${money(d||f.paidAmount)}</strong><span>${d?"বকেয়া":"পরিশোধিত"}</span>${d&&!pending&&monthlyPaymentsReady()?`<button type="button" class="btn small" data-pay="${esc(f.id)}">পরিশোধ করুন</button>`:""}</div></article>`;}).join(""):'<p class="payment-empty">এখনো কোনো মাসিক বেতন নির্ধারণ করা হয়নি।</p>';
  $("totalDue").textContent=money(due);$("totalPaid").textContent=money(paid);
  $("myFees").querySelectorAll("[data-pay]").forEach(b=>b.onclick=()=>openStudentPayment(b.dataset.pay));
- $("myPayments").innerHTML=payments.length?payments.map(p=>{const state=p.status==="approved"?"paid":p.status==="rejected"?"rejected":"pending",proof=p.receiptNo||p.trxId||(p.proofData?"স্ক্রিনশট":p.method==="Office Cash"?"অফিসে নগদ":"");return `<article class="payment-history-card" data-payment-state="${state}"><div><div class="payment-history-title"><strong>${esc(p.month==="admission"?"ভর্তি ফি":p.month+" মাসের বেতন")}</strong><span class="admission-payment-tag">${esc(statusBn(p.status))}</span></div><p>${esc(payMethodLabel(p.method))} · ${p.createdAt?.toDate?.().toLocaleDateString("bn-BD")||""}</p>${proof?`<small>${p.receiptNo?"রসিদ: ":p.trxId?"TrxID: ":""}${esc(proof)}</small>`:""}</div><strong class="payment-history-amount">${money(p.amount)}</strong></article>`;}).join(""):'<p class="payment-empty">কোনো পেমেন্ট আবেদন নেই।</p>';
+ $("myPayments").innerHTML=payments.length?payments.map(p=>{const state=p.status==="approved"?"paid":p.status==="rejected"?"rejected":"pending",proof=p.receiptNo||p.trxId||(p.proofData?"স্ক্রিনশট":p.method==="Office Cash"?"অফিসে নগদ":"");return `<article class="payment-history-card" data-payment-state="${state}"><div><div class="payment-history-title"><strong>${esc(p.month==="admission"?"ভর্তি ফি":p.month+" মাসের বেতন")}</strong><span class="admission-payment-tag">${esc(statusBn(p.status))}</span></div><p>${esc(payMethodLabel(p.method))} · ${p.createdAt?.toDate?.().toLocaleDateString("bn-BD")||""}</p>${proof?`<small>${p.receiptNo?"রসিদ: ":p.trxId?"TrxID: ":""}${esc(proof)}</small>`:""}</div><div class="fcc-history-receipt"><strong class="payment-history-amount">${money(p.amount)}</strong>${invoiceAvailable(p)?invoiceButton(p.id):""}</div></article>`;}).join(""):'<p class="payment-empty">কোনো পেমেন্ট আবেদন নেই।</p>';
 
+}
+// Only the latest authenticated owner's approved records can produce an invoice.
+$("myPayments").addEventListener("click", event => {
+ const button=event.target.closest("[data-invoice]");
+ if(button&&currentUser&&!isAdmin)showPaymentInvoice(button.dataset.invoice);
+});
+async function showPaymentInvoice(paymentId){
+ const owner=currentUser,admin=isAdmin;
+ if(!owner||typeof paymentId!=="string"||!paymentId||paymentId.includes("/"))return;
+ const validSession=()=>currentUser===owner&&auth.currentUser===owner&&isAdmin===admin;
+ await openInvoice({validSession,notify:toast,load:async()=>{
+  const paymentSnap=await getDocFromServer(doc(db,"paymentSubmissions",paymentId));
+  const p=paymentSnap.exists()?paymentSnap.data():null;
+  if(!validSession()||!invoiceAvailable(p)||(!admin&&p.uid!==owner.uid))return {receipt:null};
+  const [receipts,student]=await Promise.all([
+   getDocsFromServer(query(collection(db,"receipts"),where("uid","==",p.uid),where("paymentId","==",paymentId))),
+   getDocFromServer(doc(db,"students",p.uid))
+  ]);
+  if(!validSession())return {receipt:null};
+  return {receipt:confirmedReceipt(p,paymentId,receipts.docs.map(d=>d.data())),student:student.exists()?student.data():null};
+ }});
 }
 function normalizePhone(v){return String(v||"").replace(/[০-৯]/g,d=>String("০১২৩৪৫৬৭৮৯".indexOf(d))).replace(/[\s()-]/g,"").replace(/^(?:\+?88)(?=01)/,"");}
 function validProof(data){return typeof data==="string"&&data.length<=220000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(data);}

@@ -113,3 +113,66 @@
 .payment-method-icon img{display:block;width:100%;height:100%;object-fit:contain}
 .payment-method-icon.cash svg{width:24px;height:24px}
 @media(max-width:480px){.payment-method-icon{width:46px;height:25px}.payment-method-icon.cash svg{width:22px;height:22px}}
+
+/* FCC branded payment invoice: a private, printable view of one receipt. */
+.payment-history-card > div:first-child{min-width:0}
+.fcc-history-receipt{display:grid;justify-items:end;gap:7px;flex:none}
+.fcc-invoice-link,.fcc-invoice-print{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;white-space:nowrap}
+.fcc-invoice-link svg,.fcc-invoice-print svg{flex:none}
+#fccInvoiceDialog{box-sizing:border-box;width:min(650px,calc(100% - 24px));max-width:none;max-height:calc(100dvh - 28px);border:1px solid #dfe8ef;border-radius:18px;padding:0;background:#fff;color:#18354b;overflow:auto;box-shadow:0 14px 60px #142d4940;overscroll-behavior:contain}
+#fccInvoiceDialog::backdrop{background:#122a4590}
+.fcc-invoice-controls{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;background:#fff;border-bottom:1px solid #dce6ed}
+.fcc-invoice-controls strong,.fcc-invoice-controls small{display:block;line-height:1.45}
+.fcc-invoice-controls small{font-size:.78rem;color:#5c7182}
+.fcc-invoice-content{padding:20px;background:#f3f7fa;overflow-wrap:anywhere}
+.fcc-invoice-loading{margin:0;padding:30px;text-align:center}
+.fcc-invoice-paper{background:white;border:1px solid #e0e7ed;border-top:4px solid #087fbd;padding:26px 24px;color:#17334c;line-height:1.5}
+.fcc-invoice-brand{display:flex;align-items:center;gap:14px;padding-bottom:20px;border-bottom:1px solid #dce6ed}
+.fcc-invoice-brand img{flex:none;width:64px;height:64px;object-fit:contain}
+.fcc-invoice-brand h2{font-size:1.35rem;line-height:1.22;margin:0;color:#142c52}
+.fcc-invoice-brand p{font-size:.65rem;color:#536d80;font-weight:600;letter-spacing:.11em;margin:4px 0 0}
+.fcc-invoice-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:20px 0}
+.fcc-invoice-heading h3{margin:3px 0 0;font-size:1.65rem;line-height:1.2}
+.fcc-invoice-heading>div>span{font:600 .66rem/1.5 "Hind Siliguri",sans-serif;letter-spacing:.12em;color:#087fbd}
+.fcc-invoice-paid{display:inline-flex;align-items:center;gap:5px;flex:none;font-size:.86rem;color:#186237;background:#e5f6ec;border:1px solid #b8dfc8;border-radius:6px;padding:5px 9px;font-weight:600}
+.fcc-invoice-facts{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;margin:0 0 22px}
+.fcc-invoice-facts>div{min-width:0}
+.fcc-invoice-facts dt{font-size:.78rem;color:#5a6d80}
+.fcc-invoice-facts dd{margin:0;font-size:.96rem;font-weight:600;overflow-wrap:anywhere}
+.fcc-invoice-row,.fcc-invoice-total{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 10px}
+.fcc-invoice-row>:last-child,.fcc-invoice-total>:last-child{text-align:right}
+.fcc-invoice-row-label{background:#eaf3f9;color:#365a75;font-size:.8rem;font-weight:600}
+.fcc-invoice-row:not(.fcc-invoice-row-label){border-bottom:1px solid #dce6ed}
+.fcc-invoice-total{background:#f0f7fb;margin-top:8px;border-bottom:2px solid #087fbd;font-weight:600}
+.fcc-invoice-total strong{font-size:1.3rem;color:#0a507e;white-space:normal}
+.fcc-invoice-total small{font-size:.7rem;font-weight:400;color:#526c80}
+.fcc-invoice-note{color:#4a6477;font-size:.8rem;margin:20px 0 16px}
+.fcc-invoice-footer{display:grid;gap:2px;border-top:1px solid #dce6ed;padding-top:14px;font-size:.75rem;color:#506879}
+.fcc-invoice-footer strong{color:#17334c;font-size:.9rem}
+.fcc-invoice-actions{position:sticky;bottom:0;background:#fff;padding:13px 20px;border-top:1px solid #dce6ed;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.fcc-invoice-actions[hidden]{display:none}
+.fcc-invoice-actions small{font-size:.78rem;color:#526879}
+@media screen and (max-width:480px){
+ .payment-history-card{display:grid;gap:8px}
+ .fcc-history-receipt{grid-template-columns:1fr auto;align-items:center;justify-items:start;width:100%}
+ .fcc-invoice-content{padding:10px}
+ .fcc-invoice-paper{padding:16px 12px}
+ .fcc-invoice-brand{gap:9px}
+ .fcc-invoice-brand img{width:46px;height:46px}
+ .fcc-invoice-brand h2{font-size:1.08rem}
+ .fcc-invoice-controls,.fcc-invoice-actions{padding:12px}
+ .fcc-invoice-facts{grid-template-columns:1fr;gap:8px}
+ .fcc-invoice-actions .btn{width:100%}
+ .fcc-invoice-total strong{font-size:1.13rem}
+}
+@media print{
+ @page{size:A4;margin:16mm}
+ body:has(#fccInvoiceDialog[open] .fcc-invoice-paper)>*:not(#fccInvoiceDialog){display:none!important}
+ body:has(#fccInvoiceDialog[open] .fcc-invoice-paper){margin:0!important;background:#fff!important;overflow:visible!important}
+ #fccInvoiceDialog[open]{position:static!important;inset:auto!important;margin:0!important;padding:0!important;width:100%!important;max-width:none!important;height:auto!important;max-height:none!important;border:0!important;overflow:visible!important;border-radius:0!important;box-shadow:none!important}
+ #fccInvoiceDialog::backdrop{display:none!important}
+ #fccInvoiceDialog .fcc-invoice-controls,#fccInvoiceDialog .fcc-invoice-actions{display:none!important}
+ #fccInvoiceDialog .fcc-invoice-content{padding:0;background:white}
+ #fccInvoiceDialog .fcc-invoice-paper{box-shadow:none;border:0;border-top:4px solid #087fbd;padding:18px 12px 0;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ #fccInvoiceDialog .fcc-invoice-facts,#fccInvoiceDialog .fcc-invoice-row,#fccInvoiceDialog .fcc-invoice-total,#fccInvoiceDialog .fcc-invoice-footer{break-inside:avoid}
+}
