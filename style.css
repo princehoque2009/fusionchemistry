@@ -285,3 +285,218 @@ body .payment-dialog input[type="file"]::file-selector-button {
 .fcc-ticker-item{display:inline-flex;align-items:center;gap:7px}
 .ticker-sep{display:inline-block;flex:none;width:5px;height:5px;border-radius:50%;background:#72c9f2}
 .fcc-duplicate-warning{align-items:center;gap:5px}
+
+/* Admin dashboard: remove the nested card shell, leave clear space around each view. */
+#portal:has(#adminArea:not(.hidden)) {
+  background: #f6f8fb;
+  padding: 40px 22px;
+}
+#portal:has(#adminArea:not(.hidden)) > .section-title { display: none; }
+#portal:has(#adminArea:not(.hidden)) > .panel {
+  max-width: 1280px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+#portal:has(#adminArea:not(.hidden)) .user-head {
+  padding: 0 2px 14px;
+  margin: 0 0 20px;
+  align-items: center;
+  gap: 12px;
+  border-color: #dce5ee;
+}
+#portal:has(#adminArea:not(.hidden)) .user-head > div { min-width: 0; }
+#portal:has(#adminArea:not(.hidden)) #userEmail { overflow-wrap: anywhere; }
+#adminArea {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+  min-width: 0;
+}
+#adminArea .adm-header {
+  background: #153e60;
+  border-radius: 12px;
+  box-shadow: none;
+}
+#adminArea .adm-header > div,
+#adminArea .adm-heading > div,
+#adminArea .adm-list-pair > div { min-width: 0; }
+#adminArea .adm-header h2 { overflow-wrap: anywhere; }
+#adminArea .adm-status { margin: 16px 0; }
+#adminArea .adm-nav {
+  top: calc(var(--site-header-height,80px) + 8px);
+  gap: 6px;
+  padding: 6px;
+  margin: 18px 0 24px;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 4px 12px #173c6410;
+  scrollbar-width: thin;
+  scrollbar-color: #9bb1c7 transparent;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: 8px;
+}
+#adminArea .adm-nav button {
+  min-height: 44px;
+  flex: 1 0 auto;
+  border-radius: 6px;
+  padding: 8px 14px;
+}
+#adminArea .adm-panel {
+  gap: 22px;
+  min-width: 0;
+  scroll-margin-top: calc(var(--site-header-height,80px) + var(--site-admin-nav-height,58px) + 26px);
+}
+#adminArea .adm-two { gap: 18px; }
+#adminArea .adm-card,
+#adminArea .adm-metric,
+#adminArea .admin-content-grid .subpanel {
+  border-radius: 12px;
+  box-shadow: none;
+}
+#adminArea .adm-card { overflow: visible; }
+#adminArea .adm-heading { flex-wrap: wrap; align-items: flex-start; }
+#adminArea .adm-heading > div { flex: 1 1 0; }
+#adminArea .adm-heading > :is(.adm-count,.adm-btn) { flex: none; }
+#adminArea .adm-heading h3, #adminArea .adm-heading p { overflow-wrap: anywhere; }
+#adminArea .adm-list-pair { flex-wrap: wrap; gap: 12px; }
+#adminArea .adm-actions { align-items: center; gap: 8px; min-width: 0; }
+#adminArea .adm-actions > div { min-width: 0; }
+#adminArea :is(.adm-btn,.adm-actions .adm-btn) {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.35;
+}
+#adminArea .adm-badge {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  align-items: center;
+}
+#adminArea .adm-filters { background: #fff; }
+#adminArea .adm-table { overflow: visible; }
+#adminArea .adm-table-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+  scrollbar-width: thin;
+  scrollbar-color: #b2c3d4 transparent;
+  overscroll-behavior-x: contain;
+  border-radius: 0 0 12px 12px;
+}
+#adminArea .adm-table-scroll:focus-visible { outline: 2px solid #0876b4; outline-offset: -2px; }
+#adminArea .adm-cell-label { display: none; }
+#adminArea .adm-cell-value { min-width: 0; overflow-wrap: anywhere; }
+#adminArea .adm-table td { vertical-align: top; }
+#adminArea .adm-dialog {
+  width: calc(100% - 24px);
+  max-width: 760px;
+  max-height: 90dvh;
+  border-radius: 12px;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+#adminArea .adm-dialog > .adm-heading { flex-wrap: nowrap; align-items: flex-start; gap: 10px; }
+#adminArea .adm-dialog > .adm-heading h3,
+#adminArea .adm-dialog > .adm-heading p { overflow-wrap: anywhere; }
+#adminArea .adm-dialog .adm-table table { min-width: 540px; }
+#adminArea .adm-dialog .adm-table { margin-bottom: 12px; }
+#adminArea .adm-dialog .adm-heading > button { flex: none; }
+#adminArea .adm-admission-feature { border-radius: 0; }
+#adminArea .adm-payment-proof img { margin-inline: auto; max-width: 100%; }
+
+@media (max-width: 900px) {
+  #adminArea .adm-nav button { flex: 0 0 auto; }
+  #adminArea .adm-two { grid-template-columns: 1fr; }
+}
+@media (max-width: 768px) {
+  #portal:has(#adminArea:not(.hidden)) { padding: 24px 12px 40px; }
+  #portal:has(#adminArea:not(.hidden)) > .panel { padding: 0; }
+  #portal:has(#adminArea:not(.hidden)) .user-head { margin-bottom: 16px; padding-bottom: 12px; }
+  #portal:has(#adminArea:not(.hidden)) .user-head h3 { font-size: 17px; line-height: 1.3; }
+  #portal:has(#adminArea:not(.hidden)) #logoutBtn { min-height: 44px; padding: 8px 11px; flex: none; }
+  #adminArea .adm-header { padding: 16px; gap: 12px; align-items: flex-start; }
+  #adminArea .adm-header h2 { font-size: 24px; line-height: 1.3; }
+  #adminArea .adm-header p { font-size: 13px; }
+  #adminArea .adm-kicker { font-size: 10px; letter-spacing: .6px; }
+  #adminArea .adm-header .adm-btn { font-size: 13px!important; padding: 8px 10px; }
+  #adminArea .adm-nav { margin: 16px 0 22px; padding: 5px; gap: 5px; }
+  #adminArea .adm-nav button { flex: 0 0 auto; padding: 8px 11px; min-height: 44px; font-size: 14px; }
+  #adminArea .adm-panel { gap: 18px; }
+  #adminArea .adm-metrics { gap: 10px; }
+  #adminArea .adm-metric { padding: 13px; }
+  #adminArea .adm-metric strong { font-size: 24px; }
+  #adminArea .adm-metric span { font-size: 13px; line-height: 1.35; }
+  #adminArea .adm-metric small { line-height: 1.4; }
+  #adminArea .adm-heading { padding: 15px 14px; gap: 10px; }
+  #adminArea .adm-heading h3 { font-size: 19px; }
+  #adminArea .adm-body { padding: 15px 14px; }
+  #adminArea .adm-filters { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; padding: 13px 14px; }
+  #adminArea .adm-filters label { min-width: 0; max-width: none; }
+  #adminArea .adm-filters label:first-child,
+  #adminArea .adm-filters > label:last-child:nth-child(2) { grid-column: 1 / -1; }
+  #adminArea .adm-filters > button:last-child { grid-column: 1 / -1; justify-self: start; }
+  #adminArea :is(input, select, textarea) { min-height: 44px; font-size: 16px; }
+  #adminArea .adm-inline-total { gap: 8px 18px; padding: 12px 14px; }
+  #adminArea .adm-admission-feature { padding: 13px 14px; }
+  #adminArea .adm-content-counts { gap: 10px; }
+  #adminArea .admin-content-grid .subpanel { padding: 15px; }
+  #adminArea .adm-dialog::backdrop { backdrop-filter: none; }
+  #adminArea .adm-dialog { width: calc(100% - 18px); max-height: calc(100dvh - 24px); }
+  #adminArea .adm-dialog .adm-payment-proof img { max-height: 60dvh; }
+  #adminArea .adm-dialog .adm-admission-fee-form { padding: 13px; }
+}
+
+@media (max-width: 620px) {
+  /* Reflow each real table row into a readable labeled card (no hidden columns). */
+  #adminArea .adm-table-scroll { overflow: visible; padding: 12px; background: #f6f8fb; }
+  #adminArea .adm-table table, #adminArea .adm-dialog .adm-table table { display: block; min-width: 0; width: 100%; }
+  #adminArea .adm-table thead {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+  }
+  #adminArea .adm-table tbody { display: grid; gap: 12px; }
+  #adminArea .adm-table tr { display: block; min-width: 0; padding: 10px 12px; border: 1px solid #dce5ee; border-radius: 9px; background: #fff; }
+  #adminArea .adm-table tbody tr:hover { background: #fff; }
+  #adminArea .adm-table td {
+    display: grid; grid-template-columns: minmax(84px, .75fr) minmax(0, 1fr); gap: 8px;
+    max-width: none; min-width: 0; padding: 8px 0; border-bottom: 1px solid #edf2f6;
+    align-items: start; font-size: 14px; line-height: 1.4;
+  }
+  #adminArea .adm-table tr:last-child td { border-bottom: 1px solid #edf2f6; }
+  #adminArea .adm-table tr td:last-child { border: 0; padding-bottom: 1px; }
+  #adminArea .adm-table td:first-child { display: block; padding-top: 1px; padding-bottom: 11px; }
+  #adminArea .adm-table td:first-child .adm-cell-label { margin-bottom: 4px; }
+  #adminArea .adm-cell-label { display: block; font-size: 12px; color: #5b7186; font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
+  #adminArea .adm-table .adm-cell-actions { display: block; padding-top: 10px; }
+  #adminArea .adm-cell-actions .adm-cell-label { display: none; }
+  #adminArea .adm-cell-actions .adm-cell-value > .adm-btn { width: 100%; }
+  #adminArea .adm-cell-actions .adm-actions > .adm-btn { flex: 1 1 105px; }
+  #adminArea .adm-table .adm-actions > .adm-actions { flex: 1 1 100%; }
+  #adminArea .adm-table .adm-photo { width: 44px; height: 44px; }
+  #adminArea .adm-list-pair > .adm-actions { flex: 1 1 100%; }
+  #adminArea .adm-dialog dl { grid-template-columns: 1fr; gap: 10px; }
+  #adminArea .adm-dialog .adm-table-scroll { padding: 8px; }
+  #adminArea .adm-dialog .adm-table tr { padding: 9px; }
+  #adminArea .adm-dialog .adm-heading { padding: 12px; }
+  #adminArea .adm-dialog .adm-body { padding: 14px 12px; }
+  #adminArea .adm-dialog .adm-actions > .adm-btn { flex: 1 1 105px; }
+  #adminArea .adm-dialog .adm-student-profile-head { grid-template-columns: 1fr; text-align: center; }
+  #adminArea .adm-dialog .adm-student-profile-meta .adm-progress { margin-inline: auto; }
+}
+@media (max-width: 380px) {
+  #portal:has(#adminArea:not(.hidden)) { padding-inline: 10px; }
+  #adminArea .adm-header { padding: 14px; flex-wrap: wrap; }
+  #adminArea .adm-header h2 { font-size: 22px; }
+  #adminArea .adm-header .adm-btn { width: 100%; }
+  #adminArea .adm-filters { grid-template-columns: 1fr; }
+  #adminArea .adm-table td { grid-template-columns: minmax(78px,.7fr) minmax(0,1fr); gap: 7px; }
+}
+@media (max-height: 450px) and (max-width: 900px) {
+  #adminArea .adm-nav { position: static; }
+  #adminArea .adm-panel { scroll-margin-top: calc(var(--site-header-height,80px) + 12px); }
+}

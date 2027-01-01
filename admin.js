@@ -13,7 +13,7 @@ const due=f=>Math.max(0,num(f.amount)-num(f.paidAmount));
 const monthBD=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Dhaka",year:"numeric",month:"2-digit"}).formatToParts(new Date()).filter(x=>x.type==="year"||x.type==="month").sort((a,b)=>a.type==="year"?-1:1).map(x=>x.value).join("-");
 const matches=(term,values)=>String(term||"").trim().toLocaleLowerCase().split(/\s+/).filter(Boolean).every(q=>values.some(v=>String(v??"").toLocaleLowerCase().includes(q)));
 const empty=(label="কোনো তথ্য পাওয়া যায়নি।")=>`<p class="adm-empty">${e(label)}</p>`;
-const table=(headers,rows)=>rows.length?`<table><thead><tr>${headers.map(h=>`<th scope="col">${e(h)}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`:empty();
+const table=(headers,rows)=>rows.length?`<div class="adm-table-scroll" role="region" aria-label="তথ্যের তালিকা" tabindex="0"><table role="table"><thead role="rowgroup"><tr role="row">${headers.map(h=>`<th scope="col" role="columnheader">${e(h)}</th>`).join("")}</tr></thead><tbody role="rowgroup">${rows.map(r=>`<tr role="row">${r.map((c,i)=>`<td role="cell"${["অ্যাকশন","বিস্তারিত"].includes(headers[i])?' class="adm-cell-actions"':""}><span class="adm-cell-label" aria-hidden="true">${e(headers[i]||"")}</span><div class="adm-cell-value">${c}</div></td>`).join("")}</tr>`).join("")}</tbody></table></div>`:empty();
 const shown=(n,total)=>`${n.toLocaleString("bn-BD")} / ${total.toLocaleString("bn-BD")}`;
 const photoSrc=v=>typeof v==="string" && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v)?v:typeof v==="string"&&/^https:\/\//i.test(v)?v:"";
 const btn=(label,act,id,kind="ghost",extra="")=>`<button type="button" class="adm-btn ${kind}" data-admin-action="${act}" data-record="${e(id)}" ${extra}>${label}</button>`;
@@ -31,9 +31,17 @@ export function initAdminDashboard({root,onAdmission,onAdmissionFee,onEnableAdmi
   const statusMsg=(text="",error=false)=>{$("adminStatus").textContent=text;$("adminStatus").classList.toggle("error",error);};
   function tab(name,scroll=true){
     if(!["overview","admissions","students","fees","payments","content"].includes(name))return;
+    const changed=active!==name;
     active=name;
     root.querySelectorAll("[data-admin-panel]").forEach(p=>p.classList.toggle("hidden",p.dataset.adminPanel!==name));
     root.querySelectorAll(".adm-nav [data-admin-tab]").forEach(b=>{if(b.dataset.adminTab===name)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});
+    if(changed||scroll)renderTab(name);
+    const nav=root.querySelector(".adm-nav"), selected=nav?.querySelector('[aria-current="page"]');
+    if(nav&&selected&&nav.scrollWidth>nav.clientWidth){
+      const edge=nav.getBoundingClientRect(),item=selected.getBoundingClientRect();
+      if(item.left<edge.left+8)nav.scrollLeft+=item.left-edge.left-8;
+      else if(item.right>edge.right-8)nav.scrollLeft+=item.right-edge.right+8;
+    }
     if(scroll)root.querySelector(`[data-admin-panel="${name}"]`).scrollIntoView({block:"start"});
   }
   const admissionFeeFor=a=>data.fees.find(f=>f.kind==="admission"&&f.admissionId===a.id);
@@ -71,7 +79,7 @@ export function initAdminDashboard({root,onAdmission,onAdmissionFee,onEnableAdmi
     const el=$("admissionFeatureStatus");
     el.innerHTML=admissionFeature.enabled?'<strong>ভর্তি ফি ও পেমেন্ট চালু আছে</strong><p class="adm-muted">ব্যক্তিগত ফি নির্ধারণ ও পেমেন্ট যাচাই করার পর ভর্তি নিশ্চিত করুন।</p>':admissionFeature.loading?'<p class="adm-muted">ভর্তি পেমেন্ট সুবিধার অবস্থা লোড হচ্ছে…</p>':admissionFeature.available?'<strong>নতুন ভর্তি ফি ব্যবস্থা প্রস্তুত</strong><p class="adm-muted">নতুন Firebase নিয়ম সক্রিয় আছে। চালু করলে শিক্ষার্থীদের ব্যক্তিগত ভর্তি ফি নির্ধারণ করতে পারবেন।</p><button type="button" class="adm-btn primary" data-admin-action="enable-admission-feature">ভর্তি পেমেন্ট চালু করুন</button>':'<strong>ভর্তি ফি ব্যবস্থা এখনো বন্ধ</strong><p class="adm-muted">নতুন Firebase Firestore Rules প্রকাশ করতে হবে। প্রকাশের পর এই পৃষ্ঠা রিলোড করে ভর্তি পেমেন্ট চালু করুন। ততক্ষণ আগের ভর্তি ব্যবস্থা চলবে।</p>';
   }
-  function setAdmissionFeature(next){admissionFeature=next;renderAdmissionFeature();if(ready){renderAdmissions();renderOverview();}}
+  function setAdmissionFeature(next){admissionFeature=next;renderAdmissionFeature();if(ready){if(active==="admissions")renderAdmissions();renderOverview();}}
   function renderAdmissions(){
     const term=$("adminAdmissionSearch").value,filter=$("adminAdmissionFilter").value;
     const list=data.admissions.filter(a=>(filter==="all"||a.status===filter)&&matches(term,[a.fullName,a.phone,a.applicationNo,a.uid,a.course,a.academicYear])).sort(recent);
@@ -89,6 +97,8 @@ export function initAdminDashboard({root,onAdmission,onAdmissionFee,onEnableAdmi
       const uid=studentId(s),fees=feeFor(uid),ads=data.admissions.filter(a=>a.uid===uid),outstanding=fees.reduce((n,f)=>n+due(f),0);
       return [`<strong>${e(s.name||"নাম নেই")}</strong><small>${e(s.email||"—")}</small>`,e(s.phone||"—"),`${ads.length}টি`,amount(outstanding),`<div class="adm-actions">${btn("বিস্তারিত","student-detail",uid)}${btn("বেতন নির্ধারণ","fee-student",uid,"primary")}</div>`];
     }));
+  }
+  function renderFeeStudentOptions(){
     const select=$("adminFeeStudent"),old=select.value;
     select.replaceChildren(new Option("শিক্ষার্থী নির্বাচন করুন",""));
     [...data.students].sort((a,b)=>String(a.name||"").localeCompare(String(b.name||""),"bn")).forEach(s=>select.add(new Option([s.name||"নাম নেই",s.email||s.phone||studentId(s)].join(" · "),studentId(s))));
@@ -126,11 +136,22 @@ export function initAdminDashboard({root,onAdmission,onAdmissionFee,onEnableAdmi
     const list=categories.flatMap(([key,label],i)=>(published[i]||[]).map(x=>({category:key,label,...x}))).sort(recent).slice(0,40);
     $("adminPublishedList").innerHTML=list.length?list.map(x=>`<div class="adm-list-pair"><div><strong>${e(x.title||"শিরোনাম নেই")}</strong><p class="adm-muted">${e(x.label)} · ${date(x.createdAt)}</p></div><button type="button" class="adm-btn danger" data-del="${e(x.category)}/${e(x.id)}">মুছুন</button></div>`).join(""):empty("এখনো কোনো কনটেন্ট প্রকাশিত হয়নি।");
   }
-  function render(){renderOverview();renderAdmissions();renderStudents();renderFees();renderPayments();renderPublished();}
-  function setRecordData(snapshots){
-    data={students:snapshots[0],admissions:snapshots[1],payments:snapshots[2],fees:snapshots[3]};ready=true;statusMsg();render();
+  function renderTab(name){
+    if(name==="overview")renderOverview();
+    else if(name==="admissions")renderAdmissions();
+    else if(name==="students")renderStudents();
+    else if(name==="fees"){renderFeeStudentOptions();renderFees();}
+    else if(name==="payments")renderPayments();
+    else if(name==="content")renderPublished();
   }
-  function setPublished(items){published=items;renderPublished();}
+  // Update the visible view and overview counts only; hidden tables materialize on demand.
+  // Clearing the dashboard still wipes every tab so old student records never remain in the DOM.
+  function renderAll(){renderOverview();renderAdmissions();renderStudents();renderFeeStudentOptions();renderFees();renderPayments();renderPublished();}
+  function setRecordData(snapshots){
+    data={students:snapshots[0],admissions:snapshots[1],payments:snapshots[2],fees:snapshots[3]};ready=true;statusMsg();
+    renderOverview();if(active!=="overview"&&active!=="content")renderTab(active);
+  }
+  function setPublished(items){published=items;if(active==="content")renderPublished();}
   function showDetail(title,subtitle,html){
     detailVersion++;
     $("adminDetailTitle").textContent=title;$("adminDetailSubtitle").textContent=subtitle;$("adminDetailBody").innerHTML=html;
@@ -216,9 +237,9 @@ export function initAdminDashboard({root,onAdmission,onAdmissionFee,onEnableAdmi
       if(!monthlyPaymentGuard.available||monthlyPaymentGuard.enabled||!confirm("আগের মাসিক পেমেন্ট যাচাই করা হয়েছে? নতুন নিরাপত্তা সক্রিয় করবেন?"))return;
       b.disabled=true;try{await onEnableMonthlyPaymentGuard();}finally{b.disabled=false;}return;
     }
-    if(act==="pending-admissions"){$("adminAdmissionFilter").value="pending";renderAdmissions();tab("admissions");return;}
-    if(act==="awaiting-admissions"){$("adminAdmissionFilter").value="awaiting_payment";renderAdmissions();tab("admissions");return;}
-    if(act==="pending-payments"){$("adminPaymentFilter").value="pending";renderPayments();tab("payments");return;}
+    if(act==="pending-admissions"){$("adminAdmissionFilter").value="pending";tab("admissions");return;}
+    if(act==="awaiting-admissions"){$("adminAdmissionFilter").value="awaiting_payment";tab("admissions");return;}
+    if(act==="pending-payments"){$("adminPaymentFilter").value="pending";tab("payments");return;}
     if(act==="retry-profile"){loadStudentProfile(id,detailVersion);return;}
     if(act==="zoom-pfp"){const card=b.closest(".adm-student-profile-head"),expanded=card.classList.toggle("adm-pfp-expanded");b.setAttribute("aria-expanded",String(expanded));b.textContent=expanded?"ছোট করে দেখুন":"বড় করে দেখুন";return;}
     if(act==="fee-student"){selectFee(id);return;}
@@ -232,7 +253,7 @@ export function initAdminDashboard({root,onAdmission,onAdmissionFee,onEnableAdmi
       if(!confirm(warning))return;
       const token=authVersion;loadingRecords.add(type+id);b.disabled=true;
       try{const ok=await (type==="admission"?onAdmission(id,approve):onPayment(id,approve));if(ok&&token===authVersion&&$("adminDetailDialog").open)$("adminDetailDialog").close();}
-      finally{if(token===authVersion){loadingRecords.delete(type+id);renderAdmissions();renderPayments();}}
+      finally{if(token===authVersion){loadingRecords.delete(type+id);if(active==="admissions")renderAdmissions();if(active==="payments")renderPayments();}}
     }
   });
   for(const id of ["adminAdmissionSearch","adminAdmissionFilter"])$(id).addEventListener("input",renderAdmissions);
@@ -249,7 +270,7 @@ export function initAdminDashboard({root,onAdmission,onAdmissionFee,onEnableAdmi
     $("adminAdmissionFilter").value="pending";$("adminPaymentFilter").value="pending";$("adminPaymentMethod").value="all";$("adminFeeFilterStatus").value="all";
     $("adminFeeFilterMonth").value=todayMonth;$("feeForm").reset();$("adminFeeMonth").value=todayMonth;root.querySelectorAll(".admin-content-grid form").forEach(f=>f.reset());$("contentMessage").textContent="";
     if($("adminDetailDialog").open)$("adminDetailDialog").close();$("adminDetailBody").replaceChildren();$("adminFeeStudent").replaceChildren(new Option("শিক্ষার্থী নির্বাচন করুন",""));
-    render();statusMsg("ডেটা লোড হচ্ছে…");tab("overview",false);
+    renderAll();statusMsg("ডেটা লোড হচ্ছে…");tab("overview",false);
   }
   clear();
   return {setRecordData,setPublished,setAdmissionFeature,setMonthlyPaymentGuard,clear,error:msg=>statusMsg(msg,true)};
