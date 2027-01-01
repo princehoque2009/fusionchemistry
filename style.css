@@ -88,25 +88,55 @@
 @media(max-width:480px){.adm-saved-profile{padding:12px}.adm-student-profile-head{grid-template-columns:100px minmax(0,1fr);gap:12px}.adm-student-pfp{width:94px;height:94px;border-radius:12px}.adm-student-profile-meta h3{font-size:19px}.adm-pfp-expanded{grid-template-columns:1fr}.adm-pfp-expanded .adm-student-pfp{width:min(100%,320px);height:auto}.adm-student-profile-section dl{grid-template-columns:1fr}}
 .adm-dialog>.adm-heading{position:sticky;top:0;background:#fff;z-index:3}
 
-/* Site footer — Fusion Chemistry Care */
-.fcc-footer{display:block;background:#102a46;color:#c6d5e5;padding:0;text-align:left;border-top:4px solid #087fbd}
-.fcc-footer-inner{max-width:1220px;margin:auto;padding:0 30px}
-.fcc-footer-cta{display:flex;align-items:center;justify-content:space-between;gap:25px;padding:31px 0 29px;border-bottom:1px solid #ffffff20}
-.fcc-footer-kicker{font-size:11px;letter-spacing:2px;color:#85ccee;font-weight:800}.fcc-footer-cta h2{font-size:clamp(23px,3vw,31px);line-height:1.3;color:#fff;margin:7px 0}.fcc-footer-cta p{font-size:14px;color:#bdcde0;margin:0}
-.fcc-footer-button{display:inline-flex;justify-content:center;align-items:center;gap:18px;background:#0b91ca;color:#fff;border-radius:11px;padding:13px 19px;font-weight:700;white-space:nowrap;box-shadow:0 7px 20px #0002}
-.fcc-footer-button:hover{background:#24a7dc;color:#fff}.fcc-footer a:focus-visible{outline:3px solid #91d6ff;outline-offset:5px;border-radius:4px}
-.fcc-footer-grid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,.9fr) minmax(0,.9fr) minmax(0,1.35fr);gap:34px;padding:40px 0}
-.fcc-footer-brandlink{display:flex;align-items:center;gap:12px;color:#fff!important;text-decoration:none;min-width:0}
-.fcc-footer-brandlink img{width:54px;height:54px;flex:0 0 54px;object-fit:contain;border-radius:11px;background:#fff;padding:2px;box-shadow:0 4px 16px #0002}
-.fcc-footer-brandlink strong{display:block;font-size:17px;line-height:1.3;overflow-wrap:anywhere}.fcc-footer-brandlink small{display:block;font-size:9px;letter-spacing:.8px;color:#91bbd9;margin-top:5px}
-.fcc-footer-brand p{font-size:14px;line-height:1.8;margin:16px 0 0;max-width:270px;color:#b4c5d9}
-.fcc-footer h3{font-size:16px;font-weight:700;color:#fff;margin:0 0 15px}.fcc-footer-nav{display:flex;flex-direction:column;align-items:flex-start;gap:0}
-.fcc-footer-nav a{color:#c6d5e5;font-size:14px;padding:5px 0;line-height:1.5}.fcc-footer-nav a:hover,.fcc-footer-contact a:hover,.fcc-footer-top:hover{color:#83d4ff;text-decoration:underline;text-underline-offset:4px}
-.fcc-footer-contact a,.fcc-footer-contact p{display:flex;gap:10px;align-items:flex-start;color:#c6d5e5;font-size:13px;margin:0 0 12px;line-height:1.6;overflow-wrap:anywhere}
-.fcc-footer-symbol{display:inline-grid;place-items:center;flex:0 0 26px;height:26px;background:#ffffff12;border-radius:7px;color:#9edbff;font-size:15px}
-.fcc-footer-contact a>span:last-child,.fcc-footer-contact p>span:last-child{min-width:0}
-.fcc-footer-bottom{border-top:1px solid #ffffff20;display:flex;align-items:center;justify-content:space-between;gap:15px;padding:17px 0;color:#a5b8ce;font-size:12px}.fcc-footer-bottom p{margin:0}.fcc-footer-top{display:inline-flex;align-items:center;gap:7px;color:#b9d4e9;text-decoration:none}
-@media(max-width:900px){.fcc-footer-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 40px}.fcc-footer-brand p{max-width:350px}}
-@media(max-width:560px){.fcc-footer-inner{padding:0 19px}.fcc-footer-cta{align-items:flex-start;flex-direction:column;gap:15px;padding:24px 0}.fcc-footer-button{font-size:14px;padding:10px 14px}.fcc-footer-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 16px;padding:28px 0}.fcc-footer-brand,.fcc-footer-contact{grid-column:1/-1}.fcc-footer-brand p{max-width:none}.fcc-footer h3{margin-bottom:10px}.fcc-footer-bottom{flex-direction:column;align-items:flex-start;gap:8px;padding:16px 0}}
-
-.fcc-footer{scroll-margin-top:80px}.fcc-footer-symbol svg{display:block;flex:none}
+/* Fusion Chemistry Care | Site footer */
+.fcc-footer{
+ display:block;
+ padding:0;
+ text-align:left;
+ background:#fff;
+ color:#4d5d73;
+ border-top:1px solid #dce5ee;
+ scroll-margin-top:80px;
+}
+.fcc-footer-inner{max-width:1164px;margin:auto;padding:0 22px}
+.fcc-footer-grid{
+ display:grid;
+ grid-template-columns:minmax(0,1.3fr) minmax(0,.8fr) minmax(0,.8fr) minmax(0,1.3fr);
+ gap:32px;
+ padding:46px 0 38px;
+ align-items:start;
+}
+.fcc-footer-brandlink{display:flex;align-items:center;gap:11px;color:#142c52;text-decoration:none;min-width:0}
+.fcc-footer-brandlink img{width:64px;height:64px;flex:0 0 64px;object-fit:contain;border-radius:50%}
+.fcc-footer-brandlink strong{font-size:19px;line-height:1.3;font-weight:700}
+.fcc-footer-brand p{font-size:15px;margin:10px 0 0;line-height:1.7}
+.fcc-footer h2{font-size:16px;font-weight:700;color:#142c52;margin:0 0 11px;line-height:1.5}
+.fcc-footer-nav ul{list-style:none;padding:0;margin:0}
+.fcc-footer-nav li{margin:0}
+.fcc-footer-nav a,.fcc-footer-contact a{display:block;font-size:15px;line-height:1.5;padding:7px 0;overflow-wrap:anywhere}
+.fcc-footer-contact address{font-style:normal;font-size:15px;line-height:1.6}
+.fcc-footer-contact p{margin:0 0 3px}
+.fcc-footer a:hover{color:#0876b4;text-decoration:underline;text-underline-offset:4px}
+.fcc-footer-brandlink:hover{text-decoration:none}
+.fcc-footer a:focus-visible{outline:2px solid #0876b4;outline-offset:3px;border-radius:3px}
+.fcc-footer-bottom{
+ display:flex;align-items:center;justify-content:space-between;gap:16px;
+ border-top:1px solid #e4eaf0;padding:15px 0;font-size:13px;color:#596b81;
+}
+.fcc-footer-bottom p{margin:0}
+.fcc-footer-top{display:inline-flex;align-items:center;gap:7px;min-height:36px}
+.fcc-footer-top svg{flex:none}
+@media(max-width:900px){
+ .fcc-footer-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:30px 36px;padding:36px 0}
+}
+@media(max-width:560px){
+ .fcc-footer-inner{padding:0 18px}
+ .fcc-footer-grid{gap:24px 18px;padding:28px 0}
+ .fcc-footer-brand,.fcc-footer-contact{grid-column:1/-1}
+ .fcc-footer-brandlink img{width:52px;height:52px;flex-basis:52px}
+ .fcc-footer-brandlink strong{font-size:18px}
+ .fcc-footer-brand p{margin:8px 0 0}
+ .fcc-footer h2{margin-bottom:6px}
+ .fcc-footer-nav a,.fcc-footer-contact a{min-height:40px;padding:8px 0}
+ .fcc-footer-bottom{align-items:flex-start;flex-direction:column;gap:5px}
+}
