@@ -25,9 +25,10 @@ export function confirmedReceipt(payment, paymentId, receipts) {
     r.method === payment.method && Number(r.amount) === Number(payment.amount) && timestamp(r.createdAt)) || null;
 }
 
-let revision = 0;
+let revision = 0, stopFit = () => {};
 export function closeInvoice() {
   revision++;
+  stopFit(); stopFit = () => {};
   const dialog = document.getElementById("fccInvoiceDialog");
   if (dialog?.open) dialog.close();
   dialog?.remove();
@@ -38,9 +39,9 @@ export async function openInvoice({load, validSession, notify}) {
   const dialog = document.createElement("dialog");
   dialog.id = "fccInvoiceDialog";
   dialog.setAttribute("aria-labelledby", "fccInvoiceTitle");
-  dialog.innerHTML = `<div class="fcc-invoice-controls"><div><strong id="fccInvoiceTitle">পেমেন্ট ইনভয়েস</strong><small>যাচাইকৃত পেমেন্টের রসিদ</small></div><button class="payment-close" type="button" aria-label="বন্ধ করুন">×</button></div>
+  dialog.innerHTML = `<div class="fcc-invoice-controls"><div><strong id="fccInvoiceTitle">পেমেন্ট ইনভয়েস</strong><small>A4 · 210 × 297 mm</small></div><button class="payment-close" type="button" aria-label="বন্ধ করুন">×</button></div>
   <div class="fcc-invoice-content" role="status" aria-live="polite"><p class="fcc-invoice-loading">রসিদ যাচাই হচ্ছে…</p></div>
-  <div class="fcc-invoice-actions" hidden><button type="button" class="btn fcc-invoice-print"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6zM18 12h1"/></svg> PDF / প্রিন্ট</button><small>প্রিন্ট অপশনে PDF হিসেবে সংরক্ষণ করতে পারবেন।</small></div>`;
+  <div class="fcc-invoice-actions" hidden><button type="button" class="btn fcc-invoice-print"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6zM18 12h1"/></svg> PDF / প্রিন্ট</button><button type="button" class="btn outline fcc-invoice-zoom" aria-pressed="false">পূর্ণ আকার</button><small>প্রিন্ট অপশনে A4 PDF হিসেবে সংরক্ষণ করুন।</small></div>`;
   document.body.append(dialog);
   dialog.querySelector(".payment-close").onclick = closeInvoice;
   dialog.addEventListener("close", () => { if (document.getElementById("fccInvoiceDialog") === dialog) closeInvoice(); }, {once:true});
@@ -52,21 +53,40 @@ export async function openInvoice({load, validSession, notify}) {
     const content = dialog.querySelector(".fcc-invoice-content");
     content.removeAttribute("role"); content.removeAttribute("aria-live");
     const person = student?.name || "নাম পাওয়া যায়নি";
-    const facts = [
-      ["রসিদ নম্বর",r.receiptNo], ["ইস্যুর তারিখ",date(r.createdAt)],
-      ["শিক্ষার্থী",person], ["শিক্ষার্থী আইডি",r.uid],
-      ["পেমেন্ট মাধ্যম",method(r.method)], ...(r.trxId && r.method !== "Office Cash" ? [["Transaction ID",r.trxId]] : [])
-    ];
-    content.innerHTML = `<article class="fcc-invoice-paper" data-copy-allow>
-      <header class="fcc-invoice-brand"><img src="logo.webp" alt="Fusion Chemistry Care" width="64" height="64"><div><h2>Fusion Chemistry Care</h2><p>LEARN · PRACTICE · SUCCEED</p></div></header>
-      <div class="fcc-invoice-heading"><div><span>PAYMENT RECEIPT</span><h3>পেমেন্ট রসিদ</h3></div><span class="fcc-invoice-paid"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m5 12 4 4L19 6"/></svg> পরিশোধিত</span></div>
-      <dl class="fcc-invoice-facts">${facts.map(([k,v])=>`<div><dt>${escape(k)}</dt><dd>${escape(v)}</dd></div>`).join("")}</dl>
-      <div class="fcc-invoice-row fcc-invoice-row-label"><span>বিবরণ</span><span>প্রাপ্ত টাকা (BDT)</span></div>
-      <div class="fcc-invoice-row"><strong>${escape(label(r.month))}</strong><strong>${amount(r.amount)}</strong></div>
-      <div class="fcc-invoice-total"><span>মোট প্রাপ্ত টাকা<br><small>Total received</small></span><strong>${amount(r.amount)}</strong></div>
-      <p class="fcc-invoice-note">এই রসিদটি অ্যাডমিন কর্তৃক যাচাইকৃত পেমেন্টের জন্য স্বয়ংক্রিয়ভাবে ইস্যু করা হয়েছে। এটি কেবল এই লেনদেনের প্রাপ্ত অর্থ নিশ্চিত করে।</p>
-      <div class="fcc-invoice-footer"><strong>Fusion Chemistry Care</strong><span>হাজী মার্কেট, টি এন টি রোড, শৈলকুপা, ঝিনাইদহ</span><span>01307636781 · fusionchemistrycare@gmail.com</span><span>fusionchemistrycare.vercel.app</span></div>
-    </article>`;
+    const detail = r.month === "admission" ? "Admission fee" : "Monthly tuition";
+    const contact = [student?.email,student?.phone].filter(v => typeof v === "string" && v.trim());
+    content.innerHTML = `<div class="fcc-invoice-viewport"><article class="fcc-invoice-paper" data-copy-allow>
+      <header class="fcc-invoice-brand">
+        <div class="fcc-invoice-issuer"><img src="logo.webp" alt="Fusion Chemistry Care" width="72" height="72"><div><strong>Fusion Chemistry Care</strong><span>Hazi Market, T N T Road</span><span>Shailkupa, Jhenaidah, Bangladesh</span><span>01307636781 · fusionchemistrycare@gmail.com</span></div></div>
+        <div class="fcc-invoice-reference"><strong>Invoice # ${escape(r.receiptNo)}</strong><span>Issue date</span><span>${escape(date(r.createdAt))}</span></div>
+      </header>
+      <div class="fcc-invoice-heading"><h2>Payment Invoice</h2><p>Thank you for your payment. This is your official FCC payment receipt.</p></div>
+      <div class="fcc-invoice-facts">
+        <section><h3>Bill to</h3><strong>${escape(person)}</strong>${contact.map(v=>`<span>${escape(v)}</span>`).join("")}<span class="fcc-invoice-muted">Student ID</span><span>${escape(r.uid)}</span></section>
+        <section><h3>Details</h3><strong>${escape(detail)}</strong><span>${escape(label(r.month))}</span><span class="fcc-invoice-muted">Verified by FCC administration</span></section>
+        <section><h3>Payment</h3><strong class="fcc-invoice-paid">Received · পরিশোধিত</strong><span>${escape(method(r.method))}</span>${r.trxId && r.method !== "Office Cash"?`<span class="fcc-invoice-muted">Transaction ID</span><span>${escape(r.trxId)}</span>`:""}</section>
+      </div>
+      <table class="fcc-invoice-table" aria-label="Payment items"><thead><tr><th scope="col">Item</th><th scope="col">Qty</th><th scope="col">Price</th><th scope="col">Amount</th></tr></thead>
+        <tbody><tr><td><strong>${escape(detail)}</strong><span>${escape(label(r.month))}</span></td><td>1</td><td>${amount(r.amount)}</td><td>${amount(r.amount)}</td></tr></tbody></table>
+      <div class="fcc-invoice-totals"><div><span>Subtotal</span><span>${amount(r.amount)}</span></div><div><span>Amount received</span><span>${amount(r.amount)}</span></div><div class="fcc-invoice-total"><strong>Total paid (BDT)</strong><strong>${amount(r.amount)}</strong></div></div>
+      <div class="fcc-invoice-footer"><div><strong>Fusion Chemistry Care</strong><span>System-generated receipt for a verified payment; it confirms only the amount received for this transaction.</span><span>fusionchemistrycare.vercel.app</span></div><span class="fcc-invoice-page">Page 1</span></div>
+    </article></div>`;
+    // Preserve the actual A4 document proportions, including the three columns,
+    // on narrow screens. A full-size toggle permits reading small details.
+    const viewport = content.querySelector(".fcc-invoice-viewport");
+    const paper = viewport.querySelector(".fcc-invoice-paper");
+    const zoom = dialog.querySelector(".fcc-invoice-zoom");
+    let actualSize = false;
+    const fit = () => {
+      const pageWidth = 210 / 25.4 * 96;
+      const scale = actualSize ? 1 : Math.min(1, viewport.clientWidth / pageWidth);
+      paper.style.setProperty("--invoice-scale", String(Math.max(0.1,scale)));
+    };
+    const observer = new ResizeObserver(fit);
+    observer.observe(viewport);
+    stopFit = () => observer.disconnect();
+    zoom.onclick = () => { actualSize = !actualSize; zoom.setAttribute("aria-pressed", String(actualSize)); zoom.textContent = actualSize ? "পাতায় ফিট" : "পূর্ণ আকার"; fit(); if(!actualSize)viewport.scrollLeft=0; };
+    fit();
     await Promise.allSettled([document.fonts.ready,content.querySelector("img").decode()]);
     if (run !== revision || !dialog.isConnected || !dialog.open || !validSession()) return;
     dialog.querySelector(".fcc-invoice-actions").hidden = false;
