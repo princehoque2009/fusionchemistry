@@ -198,3 +198,33 @@
   .admission-form-actions { flex-direction: column; align-items: stretch; gap: 10px; }
   #admission .admission-form-actions button { width: 100%; }
 }
+
+/* Submission acknowledgement button and formal, fixed A4 student copy. */
+.fcc-ack-success{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;margin-top:14px;background:#f3faf6;border:1px solid #cce8d7;border-radius:12px}
+.fcc-ack-success>div{min-width:0}
+.fcc-ack-success strong{color:#175b3d}
+.fcc-ack-success p{margin:4px 0 0;color:#496454;font-size:14px;line-height:1.5}
+.fcc-ack-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;max-width:100%;white-space:normal;line-height:1.35;text-align:center;flex-shrink:0}
+.fcc-ack-button svg{flex:none}
+.fcc-ack-button:disabled{opacity:.6;cursor:wait}
+.fcc-ack-history{margin-top:10px}
+
+.fcc-ack-paper{font-family:Arial,"Hind Siliguri",sans-serif}
+.fcc-ack-heading{margin:10mm 0 6mm}
+.fcc-ack-heading>span{font-size:9pt;font-weight:700;color:#17618c;letter-spacing:.12em}
+.fcc-ack-heading h2{margin:2mm 0;font-size:23pt;color:#202831;line-height:1.15;letter-spacing:-.03em}
+.fcc-ack-heading p{margin:0;color:#3d4650;font-size:12pt}
+.fcc-ack-statement{margin:0 0 7mm;line-height:1.6}
+.fcc-ack-facts h3,.fcc-ack-instructions h3{margin:0 0 3mm;font-size:12pt;color:#17618c}
+.fcc-ack-facts dl{margin:0 0 8mm;border-top:1px solid #c8cdd1}
+.fcc-ack-facts dl>div{display:grid;grid-template-columns:42% minmax(0,1fr);gap:5mm;padding:3.4mm 0;border-bottom:1px solid #c8cdd1;align-items:baseline}
+.fcc-ack-facts dt{font-size:10pt;color:#5e6871;font-weight:600}
+.fcc-ack-facts dd{margin:0;font-weight:700;overflow-wrap:anywhere}
+.fcc-ack-instructions{padding:5mm 6mm;background:#f2f7fa;border-left:3px solid #17618c}
+.fcc-ack-instructions p{margin:2mm 0;font-size:10.5pt;line-height:1.55}
+.fcc-ack-disclaimer{margin:6mm 0 0;color:#4f5963;font-size:10pt;line-height:1.5}
+.fcc-ack-paper .fcc-invoice-footer{border-top:1px solid #c8cdd1;padding-top:5mm}
+@media screen and (max-width:600px){
+ .fcc-ack-success{align-items:flex-start;flex-direction:column}
+ .fcc-ack-success .fcc-ack-button,.fcc-ack-history .fcc-ack-button{width:100%}
+}

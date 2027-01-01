@@ -186,3 +186,8 @@
  #fccInvoiceDialog .fcc-invoice-paper{zoom:1!important;width:210mm;min-height:296mm;margin:0;box-shadow:none;print-color-adjust:exact;-webkit-print-color-adjust:exact}
  #fccInvoiceDialog .fcc-invoice-facts,#fccInvoiceDialog .fcc-invoice-table,#fccInvoiceDialog .fcc-invoice-totals,#fccInvoiceDialog .fcc-invoice-footer{break-inside:avoid}
 }
+
+/* Shared proof input stays available for cash even when digital fields are hidden. */
+.payment-dialog .payment-proof-fields{display:grid;gap:7px;min-width:0}
+.payment-dialog .payment-proof-fields #paymentProofHint{line-height:1.5}
+.payment-dialog .cash-proof-status{margin:0;padding:10px 12px;border:1px solid #ead8bc;border-radius:8px;background:#fff7e9;color:#79500f;font-size:.88rem;line-height:1.55}

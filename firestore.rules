@@ -80,6 +80,13 @@ service cloud.firestore {
         && request.resource.data.updatedBy == request.auth.uid;
       allow list, delete: if false;
     }
+    // Read-only capability probe: only the rules version that supports mandatory
+    // cash receipt images allows a signed-in client to read this document path.
+    // No configuration write or document creation is needed.
+    match /settings/cashReceiptProof {
+      allow get: if signedIn();
+      allow list, create, update, delete: if false;
+    }
     function monthlyPaymentsEnabled() {
       return exists(/databases/$(database)/documents/settings/monthlyPaymentSafety)
         && get(/databases/$(database)/documents/settings/monthlyPaymentSafety).data.enabled == true;
@@ -100,6 +107,20 @@ service cloud.firestore {
       return proof is string && proof.size() <= 220000
         && (proof == "" || proof.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+'));
     }
+    function cashReceiptProofValid(p) {
+      let proof = p.get("proofData", "");
+      return paymentProofValid(p)
+        && proof.size() >= 128
+        && proof.matches('data:image/jpeg;base64,/9j/[A-Za-z0-9+/=]+')
+        && p.senderPhone == "" && p.trxId == "";
+    }
+    function cashReceiptReviewValid(before, after) {
+      return (before.get("method", "") != "Office Cash" && after.get("method", "") != "Office Cash")
+        || (before.get("method", "") == "Office Cash" && after.get("method", "") == "Office Cash"
+          && before.get("proofData", "") == after.get("proofData", "")
+          && (after.status != "approved" || before.status == "approved"
+            || cashReceiptProofValid(before)));
+    }
     function paymentFieldsValid(p) {
       return p.keys().hasOnly(["uid","feeId","month","amount","method","senderPhone","trxId","proofData","status","createdAt"])
         && p.keys().hasAll(["uid","feeId","month","amount","method","senderPhone","trxId","status","createdAt"])
@@ -113,7 +134,7 @@ service cloud.firestore {
         && p.trxId is string && p.trxId.size() <= 80
         && paymentProofValid(p)
         && (
-          (p.method == "Office Cash" && p.senderPhone == "" && p.trxId == "" && p.get("proofData", "") == "")
+          (p.method == "Office Cash" && cashReceiptProofValid(p))
           || (p.method in ["bKash", "Nagad"] && p.senderPhone.matches('01[3-9][0-9]{8}')
             && (p.trxId.matches('.*[^ ].*') || p.get("proofData", "") != ""))
         );
@@ -200,7 +221,8 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/fees/$(request.resource.data.feeId))
         && paymentMatchesFee(id, request.resource.data);
       allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
-      allow update, delete: if isAdmin();
+      allow update: if isAdmin() && cashReceiptReviewValid(resource.data, request.resource.data);
+      allow delete: if isAdmin();
     }
     match /receipts/{id} {
       allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
