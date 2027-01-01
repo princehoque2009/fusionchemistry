@@ -1,0 +1,18 @@
+/* Discourage casual selection of institution-owned public presentation content.
+   Never lock down the page itself, form values, or user-supplied material. */
+[data-site-copy-protected] {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+img[data-site-copy-protected] {
+  -webkit-user-drag: none;
+}
+
+/* Defensive opt-out for current and future interactive/editable descendants. */
+[data-site-copy-protected] :is(a, button, input, textarea, select, label, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="button"], [data-copy-allow]) {
+  -webkit-user-select: auto;
+  user-select: auto;
+  -webkit-touch-callout: default;
+}
