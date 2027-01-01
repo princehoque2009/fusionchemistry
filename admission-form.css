@@ -1,0 +1,200 @@
+/* A focused, one-page application form using the existing admission contract. */
+#admission { scroll-margin-top: 90px; }
+#admission .admission-card {
+  max-width: 860px;
+  padding: 30px;
+  border: 1px solid #dce5ef;
+  border-radius: 14px;
+  box-shadow: none;
+}
+
+.admission-login-note {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 8px;
+  background: #f2f7fb;
+  border: 1px solid #dbe9f3;
+  color: #163c61;
+}
+
+.admission-login-note strong {
+  display: block;
+  font-size: 16px;
+}
+
+.admission-login-note p {
+  color: #52667c;
+  font-size: 14px;
+  margin: 3px 0 0;
+}
+
+.admission-login-note a {
+  color: #0876b4;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: 14px;
+  font-weight: 600;
+  flex: 0 0 auto;
+}
+
+#admission .admission-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 18px 0 0;
+}
+
+.admission-required-note {
+  color: #596b81;
+  font-size: 13px;
+  margin: 0 0 20px;
+}
+
+.admission-required-note span,
+.admission-label > span {
+  color: #b42318;
+}
+
+.admission-fieldset {
+  border: 0;
+  padding: 0 0 24px;
+  margin: 0 0 20px;
+  border-bottom: 1px solid #e3ebf2;
+  min-width: 0;
+}
+
+.admission-fieldset legend {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 19px;
+  color: #142c52;
+  font-weight: 700;
+  padding: 0;
+  margin-bottom: 12px;
+}
+
+.admission-step {
+  font: 600 12px/1.5 system-ui, sans-serif;
+  color: #0876b4;
+  letter-spacing: .03em;
+  background: #eef6fb;
+  border-radius: 4px;
+  padding: 4px 7px;
+}
+
+.admission-fields {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 16px 18px;
+}
+
+#admission .admission-fields label {
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: #35465d;
+}
+
+#admission .admission-fields :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 46px;
+  margin-top: 5px;
+  border: 1px solid #cdd9e5;
+  border-radius: 7px;
+  background: #fff;
+  color: #17243b;
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.4;
+  transition: border-color .12s ease;
+  scroll-margin-top: 105px;
+}
+
+#admission .admission-fields :is(input, select, textarea)::placeholder {
+  color: #748195;
+}
+
+#admission .admission-fields :is(input, select, textarea):focus {
+  border-color: #0876b4;
+  outline: 2px solid #b6ddef;
+  outline-offset: 1px;
+}
+
+#admission .admission-fields input[type="file"] {
+  padding: 8px;
+  background: #f8fafc;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+#admission .admission-fields input[type="file"]::file-selector-button {
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  background: #fff;
+  color: #163c61;
+  border: 1px solid #cdd9e5;
+  border-radius: 5px;
+  padding: 8px 10px;
+  margin-inline-end: 10px;
+  cursor: pointer;
+}
+
+#admission .admission-fields small {
+  display: block;
+  margin: 5px 0 0;
+  color: #596b81;
+  font-weight: 400;
+  font-size: 13px;
+}
+
+#admission .admission-fields textarea {
+  min-height: 90px;
+  resize: vertical;
+}
+
+.admission-form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.admission-form-actions p {
+  margin: 0;
+  color: #596b81;
+  font-size: 14px;
+}
+
+#admission .admission-form-actions button {
+  width: auto;
+  min-height: 48px;
+  padding: 11px 22px;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  border-radius: 7px;
+}
+
+#admissionMessage { margin-bottom: 0; min-height: 0; }
+#admissionMessage:empty { display: none; }
+
+@media (max-width: 600px) {
+  #admission .admission-card { padding: 17px; border-radius: 10px; }
+  .admission-login-note { flex-direction: column; align-items: flex-start; gap: 8px; padding: 13px; }
+  .admission-fields { grid-template-columns: 1fr; gap: 13px; }
+  .admission-fieldset { padding-bottom: 20px; margin-bottom: 18px; }
+  .admission-fieldset legend { font-size: 18px; }
+  .admission-form-actions { flex-direction: column; align-items: stretch; gap: 10px; }
+  #admission .admission-form-actions button { width: 100%; }
+}
