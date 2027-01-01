@@ -29,6 +29,7 @@ let revision = 0, stopFit = () => {};
 export function closeInvoice() {
   revision++;
   stopFit(); stopFit = () => {};
+  document.querySelectorAll(".fcc-invoice-export").forEach(el=>el.remove());
   const dialog = document.getElementById("fccInvoiceDialog");
   if (dialog?.open) dialog.close();
   dialog?.remove();
@@ -41,7 +42,7 @@ export async function openInvoice({load, validSession, notify}) {
   dialog.setAttribute("aria-labelledby", "fccInvoiceTitle");
   dialog.innerHTML = `<div class="fcc-invoice-controls"><div><strong id="fccInvoiceTitle">পেমেন্ট ইনভয়েস</strong><small>A4 · 210 × 297 mm</small></div><button class="payment-close" type="button" aria-label="বন্ধ করুন">×</button></div>
   <div class="fcc-invoice-content" role="status" aria-live="polite"><p class="fcc-invoice-loading">রসিদ যাচাই হচ্ছে…</p></div>
-  <div class="fcc-invoice-actions" hidden><button type="button" class="btn fcc-invoice-print"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6zM18 12h1"/></svg> PDF / প্রিন্ট</button><button type="button" class="btn outline fcc-invoice-zoom" aria-pressed="false">পূর্ণ আকার</button><small>প্রিন্ট অপশনে A4 PDF হিসেবে সংরক্ষণ করুন।</small></div>`;
+  <div class="fcc-invoice-actions" hidden><button type="button" class="btn fcc-invoice-download"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg> PDF ডাউনলোড</button><button type="button" class="btn outline fcc-invoice-zoom" aria-pressed="false">পূর্ণ আকার</button><small>সরাসরি A4 PDF ফাইল ডাউনলোড করুন।</small></div>`;
   document.body.append(dialog);
   dialog.querySelector(".payment-close").onclick = closeInvoice;
   dialog.addEventListener("close", () => { if (document.getElementById("fccInvoiceDialog") === dialog) closeInvoice(); }, {once:true});
@@ -90,13 +91,19 @@ export async function openInvoice({load, validSession, notify}) {
     await Promise.allSettled([document.fonts.ready,content.querySelector("img").decode()]);
     if (run !== revision || !dialog.isConnected || !dialog.open || !validSession()) return;
     dialog.querySelector(".fcc-invoice-actions").hidden = false;
-    dialog.querySelector(".fcc-invoice-print").onclick = () => {
-      if (!validSession() || run !== revision) { closeInvoice(); return; }
-      const previousTitle = document.title;
-      document.title = "FCC-" + String(r.receiptNo).replace(/^FCC-/,"").replace(/[^\w-]/g,"_");
-      const restore = () => { document.title = previousTitle; window.removeEventListener("afterprint", restore); };
-      window.addEventListener("afterprint", restore, {once:true});
-      try { window.print(); } catch { restore(); notify("প্রিন্ট করা যায়নি। আবার চেষ্টা করুন।"); }
+    const download = dialog.querySelector(".fcc-invoice-download");
+    download.onclick = async () => {
+      const stillValid = () => validSession() && run === revision && dialog.open && dialog.isConnected;
+      if (!stillValid()) { closeInvoice(); return; }
+      if (download.disabled) return;
+      const original = download.innerHTML;
+      download.disabled = true; download.textContent = "PDF তৈরি হচ্ছে…";
+      try {
+        const {downloadInvoice} = await import("./invoice-download.js");
+        await downloadInvoice(paper,r.receiptNo,stillValid);
+      } catch (err) {
+        if(stillValid()) { notify("PDF ডাউনলোড করা যায়নি। আবার চেষ্টা করুন।"); download.textContent = "আবার চেষ্টা করুন"; }
+      } finally { if(stillValid()){ download.disabled=false; if(download.textContent==="PDF তৈরি হচ্ছে…")download.innerHTML=original; } }
     };
   } catch (err) {
     if (run !== revision || !dialog.isConnected || !dialog.open || !validSession()) return;

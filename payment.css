@@ -117,8 +117,8 @@
 /* FCC branded payment invoice: a private, printable view of one receipt. */
 .payment-history-card > div:first-child{min-width:0}
 .fcc-history-receipt{display:grid;justify-items:end;gap:7px;flex:none}
-.fcc-invoice-link,.fcc-invoice-print{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;white-space:nowrap}
-.fcc-invoice-link svg,.fcc-invoice-print svg{flex:none}
+.fcc-invoice-link,.fcc-invoice-download{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;white-space:nowrap}
+.fcc-invoice-link svg,.fcc-invoice-download svg{flex:none}
 #fccInvoiceDialog{box-sizing:border-box;width:min(650px,calc(100% - 24px));max-width:none;max-height:calc(100dvh - 28px);border:1px solid #dfe8ef;border-radius:18px;padding:0;background:#fff;color:#18354b;overflow:auto;box-shadow:0 14px 60px #142d4940;overscroll-behavior:contain}
 #fccInvoiceDialog::backdrop{background:#122a4590}
 .fcc-invoice-controls{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;background:#fff;border-bottom:1px solid #dce6ed}
