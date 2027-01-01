@@ -153,3 +153,31 @@
 .fcc-footer-contact .fcc-footer-contact-row{display:grid;grid-template-columns:17px minmax(0,1fr);gap:9px;align-items:start;min-width:0}
 .fcc-footer-contact-row svg{color:#50728c;margin-top:3px}
 .fcc-footer-contact-row span{overflow-wrap:anywhere;min-width:0}
+
+/* Contact section: restrained, responsive institutional layout. */
+.fcc-contact-layout{max-width:1000px;gap:22px;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);align-items:stretch}
+.fcc-contact-card{min-width:0;background:#fff;border:1px solid #dfe7ee;border-radius:12px;padding:24px 26px}
+.fcc-contact-card h3{margin:0;color:#19344f;font-size:20px;line-height:1.4}
+.fcc-contact-card .fcc-contact-intro{margin:3px 0 15px;color:#60748a;font-size:14px}
+.fcc-contact-list{display:grid}
+.fcc-contact-item{display:grid;grid-template-columns:38px minmax(0,1fr) auto;align-items:center;gap:13px;padding:15px 0;border-top:1px solid #e9eef2;min-width:0}
+.fcc-contact-item:last-child{padding-bottom:6px}
+.fcc-contact-icon{width:38px;height:38px;border-radius:8px;display:grid;place-items:center;color:#2c668b;background:#f1f6fa}
+.fcc-contact-detail{display:grid;min-width:0;gap:2px;line-height:1.45}
+.fcc-contact-detail>span{font-size:13px;color:#60748a}
+.fcc-contact-detail strong{font-size:16px;color:#254159;font-weight:600;overflow-wrap:anywhere;user-select:text}
+.fcc-contact-arrow{color:#7891a5;display:grid;place-items:center}
+.fcc-contact-arrow svg{width:16px;height:16px}
+a.fcc-contact-item:hover .fcc-contact-detail strong{color:#087fbd;text-decoration:underline;text-underline-offset:3px}
+a.fcc-contact-item:focus-visible{outline:2px solid #087fbd;outline-offset:3px;border-radius:4px}
+.fcc-contact-payment .fcc-contact-item{grid-template-columns:60px minmax(0,1fr)}
+.fcc-contact-payment-logo{display:grid;place-items:center;width:60px;height:40px;border:1px solid #e8edf1;border-radius:7px;background:#fff}
+.fcc-contact-payment-logo img{display:block;width:54px;height:32px;object-fit:contain}
+.fcc-contact-payment .fcc-contact-detail strong{font-size:18px;font-variant-numeric:tabular-nums}
+.fcc-contact-reminder{display:flex;align-items:flex-start;gap:8px;border-top:1px solid #e8edf2;margin-top:15px;padding-top:15px;color:#58738c}
+.fcc-contact-reminder svg{width:18px;height:18px;flex:none;margin-top:2px}
+.fcc-contact-reminder p{margin:0;color:#52697c;font-size:13px;line-height:1.6}
+@media(max-width:850px){.fcc-contact-layout{grid-template-columns:1fr;max-width:560px;gap:14px}}
+@media(max-width:480px){.fcc-contact-card{padding:19px 16px}.fcc-contact-item{gap:10px}.fcc-contact-detail strong{font-size:15px}.fcc-contact-card h3{font-size:18px}.fcc-contact-payment .fcc-contact-detail strong{font-size:17px}}
+
+#contact{scroll-margin-top:100px}
