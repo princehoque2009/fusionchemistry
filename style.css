@@ -93,7 +93,7 @@
  display:block;
  padding:0;
  text-align:left;
- background:#fff;
+ background:#f7f9fb;
  color:#4d5d73;
  border-top:1px solid #dce5ee;
  scroll-margin-top:80px;
@@ -102,8 +102,8 @@
 .fcc-footer-grid{
  display:grid;
  grid-template-columns:minmax(0,1.3fr) minmax(0,.8fr) minmax(0,.8fr) minmax(0,1.3fr);
- gap:32px;
- padding:46px 0 38px;
+ gap:28px;
+ padding:36px 0 30px;
  align-items:start;
 }
 .fcc-footer-brandlink{display:flex;align-items:center;gap:11px;color:#142c52;text-decoration:none;min-width:0}
@@ -120,13 +120,19 @@
 .fcc-footer-brandlink:hover{text-decoration:none}
 .fcc-footer a:focus-visible{outline:2px solid #0876b4;outline-offset:3px;border-radius:3px}
 .fcc-footer-bottom{
- display:flex;align-items:center;justify-content:space-between;gap:16px;
- border-top:1px solid #e4eaf0;padding:15px 0;font-size:13px;color:#596b81;
+ display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0, .5fr);align-items:center;gap:18px;
+ border-top:1px solid #dce5ee;padding:15px 0;font-size:13px;color:#596b81;
 }
 .fcc-footer-bottom p{margin:0}
+.fcc-footer-credit{font-size:13px;line-height:1.5;white-space:nowrap}
+.fcc-footer-credit strong{color:#244663;font-weight:700}
+.fcc-footer-bottom .fcc-footer-top{justify-self:end}
 .fcc-footer-top{display:inline-flex;align-items:center;gap:7px;min-height:36px}
 .fcc-footer-top svg{flex:none}
 @media(max-width:900px){
+ .fcc-footer-bottom{grid-template-columns:minmax(0,1fr) auto;gap:5px 18px}
+ .fcc-footer-credit{grid-column:1;grid-row:2}
+ .fcc-footer-bottom .fcc-footer-top{grid-column:2;grid-row:1/3}
  .fcc-footer-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:30px 36px;padding:36px 0}
 }
 @media(max-width:560px){
@@ -138,5 +144,7 @@
  .fcc-footer-brand p{margin:8px 0 0}
  .fcc-footer h2{margin-bottom:6px}
  .fcc-footer-nav a,.fcc-footer-contact a{min-height:40px;padding:8px 0}
- .fcc-footer-bottom{align-items:flex-start;flex-direction:column;gap:5px}
+ .fcc-footer-bottom{grid-template-columns:1fr;gap:7px;padding:15px 0 20px}
+ .fcc-footer-credit,.fcc-footer-bottom .fcc-footer-top{grid-column:auto;grid-row:auto;justify-self:start}
+ .fcc-footer-credit{white-space:normal}
 }
