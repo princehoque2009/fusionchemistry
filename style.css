@@ -148,3 +148,8 @@
  .fcc-footer-credit,.fcc-footer-bottom .fcc-footer-top{grid-column:auto;grid-row:auto;justify-self:start}
  .fcc-footer-credit{white-space:normal}
 }
+
+/* Contact rows pair lightweight line icons with accessible text. */
+.fcc-footer-contact .fcc-footer-contact-row{display:grid;grid-template-columns:17px minmax(0,1fr);gap:9px;align-items:start;min-width:0}
+.fcc-footer-contact-row svg{color:#50728c;margin-top:3px}
+.fcc-footer-contact-row span{overflow-wrap:anywhere;min-width:0}
