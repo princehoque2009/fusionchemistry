@@ -1,5 +1,6 @@
 import { onAuthStateChanged, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
-import { doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+import { doc, getDoc, getDocFromServer, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+import { normalizeBangladeshPhone } from "./site-ui.js";
 
 const GROUPS = [
   ["ব্যক্তিগত তথ্য", "নিজের পরিচয় ও যোগাযোগ", [
@@ -23,6 +24,21 @@ const PHOTO_MAX_BYTES = 8 * 1024 * 1024;
 const PHOTO_MAX_CHARS = 100000;
 const PHOTO_TYPES = ["image/jpeg","image/png","image/webp"];
 const photoOK = value => typeof value === "string" && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(value) && value.length <= PHOTO_MAX_CHARS;
+const nonblank=value=>String(value??"").trim().length>0;
+function profileCompletionPercent(data){
+  const count=FIELDS.filter(([key])=>nonblank(data[key])).length+(photoOK(data.photo)?1:0);
+  return Math.round(count/(FIELDS.length+1)*100);
+}
+function missingProfileBasics(data){
+  const missing=[];
+  if(!nonblank(data.name))missing.push({key:"name",label:"পূর্ণ নাম",required:true});
+  if(!normalizeBangladeshPhone(data.phone))missing.push({key:"phone",label:"সঠিক মোবাইল নম্বর"});
+  if(!nonblank(data.className))missing.push({key:"className",label:"বর্তমান শ্রেণি"});
+  if(!nonblank(data.school)&&!nonblank(data.college))missing.push({key:["একাদশ","দ্বাদশ"].includes(data.className)?"college":"school",label:"স্কুল বা কলেজের নাম"});
+  // The remaining profile fields, including the photo, are optional and do
+  // not trigger a reminder. This is a suggestion, not an access condition.
+  return missing;
+}
 
 const CSS = `
 #profileView{
@@ -109,6 +125,29 @@ const CSS = `
  .pf-section-head .pf-muted{font-size:11px}.pf-section-head .pf-action{padding-inline:10px}.pf-retry{align-items:flex-start}
 }
 @media(prefers-reduced-motion:reduce){.pf button{transition:none}}
+.pf-reminder-dialog{border:1px solid #dce7ef;border-radius:20px;background:#fff;color:#17324d;width:min(440px,calc(100vw - 28px));max-height:calc(100dvh - 28px);overflow:auto;box-shadow:0 16px 60px #15334b33;padding:24px;font:inherit;line-height:1.5}
+.pf-reminder-dialog::backdrop{background:#17334d80}
+.pf-reminder-dialog *{box-sizing:border-box}
+.pf-reminder-head{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.pf-reminder-symbol{width:42px;height:42px;flex:none;display:grid;place-items:center;border-radius:12px;background:#edf7fc;color:#087fbd}
+.pf-reminder-symbol .pf-icon{width:23px;height:23px}
+.pf-reminder-dialog h2{font-size:1.33rem;line-height:1.3;margin:0;color:#17324d}
+.pf-reminder-dialog p{font-size:.92rem;line-height:1.55;color:#536b80;margin:0}
+.pf-reminder-progress{margin:17px 0 12px;padding:13px 14px;border:1px solid #e1e9ef;border-radius:12px;background:#f7fafc}
+.pf-reminder-progress-label{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:.87rem;color:#34536d}
+.pf-reminder-progress-label strong{color:#087fbd;font-variant-numeric:tabular-nums}
+.pf-reminder-progress progress{width:100%;height:8px;border:0;border-radius:8px;margin-top:9px;display:block;accent-color:#087fbd;background:#e5eef4}
+.pf-reminder-progress progress::-webkit-progress-bar{background:#e5eef4;border-radius:8px}.pf-reminder-progress progress::-webkit-progress-value{background:#087fbd;border-radius:8px}
+.pf-reminder-list{list-style:none;padding:0;margin:8px 0 14px;display:grid;gap:7px}
+.pf-reminder-list li{display:flex;align-items:center;gap:8px;font-size:.9rem;color:#294c69}
+.pf-reminder-list li::before{content:"";width:7px;height:7px;flex:none;border-radius:50%;background:#87b4cd}
+.pf-reminder-dialog .pf-reminder-note{font-size:.83rem;color:#63788a}
+.pf-reminder-actions{display:flex;gap:9px;margin-top:19px}
+.pf-reminder-actions button{font:inherit;font-size:.92rem;line-height:1.3;font-weight:650;border-radius:999px;min-height:44px;cursor:pointer;flex:1;padding:10px 14px}
+.pf-reminder-actions button:focus-visible{outline:3px solid #55b8ed;outline-offset:2px}
+.pf-reminder-primary{border:1px solid #087fbd;background:#087fbd;color:white}
+.pf-reminder-secondary{border:1px solid #d5e2ec;background:#fff;color:#34536d}
+@media(max-width:390px){.pf-reminder-dialog{padding:18px;border-radius:16px}.pf-reminder-actions{flex-direction:column}.pf-reminder-head{gap:9px}}
 `;
 
 const ICONS = {
@@ -190,6 +229,16 @@ export function initProfile({auth, db, compressImage, onPayFee}) {
     </div>
   </div>`;
   document.body.append(view);
+  const reminder=document.createElement("dialog");
+  reminder.id="profileCompletionReminder";reminder.className="pf-reminder-dialog";
+  reminder.setAttribute("aria-labelledby","pfReminderTitle");reminder.setAttribute("aria-describedby","pfReminderIntro");
+  reminder.innerHTML=`<div class="pf-reminder-head"><span class="pf-reminder-symbol">${icon("user")}</span><h2 id="pfReminderTitle">প্রোফাইলটি সম্পূর্ণ করুন</h2></div>
+    <p id="pfReminderIntro">প্রোফাইলের কিছু প্রাথমিক তথ্য এখনও যোগ করা হয়নি। চাইলে এখনই সেগুলো পূরণ করতে পারেন।</p>
+    <div class="pf-reminder-progress"><div class="pf-reminder-progress-label"><span>প্রোফাইল সম্পূর্ণতা</span><strong id="pfReminderPercent"></strong></div><progress id="pfReminderBar" max="100" aria-label="প্রোফাইল সম্পূর্ণতা"></progress></div>
+    <p id="pfReminderMissingLabel">প্রাথমিক তথ্যের তালিকা</p><ul class="pf-reminder-list" id="pfReminderMissing"></ul>
+    <p class="pf-reminder-note">পূর্ণ নাম ছাড়া বাকি তথ্য ঐচ্ছিক। আপনি পরে পূরণ করলেও পোর্টাল ব্যবহার করতে পারবেন।</p>
+    <div class="pf-reminder-actions"><button type="button" class="pf-reminder-primary" id="pfReminderEdit" autofocus>প্রোফাইল সম্পাদনা করুন</button><button type="button" class="pf-reminder-secondary" id="pfReminderLater">পরে করব</button></div>`;
+  document.body.append(reminder);
   const el = id => view.querySelector(`[data-id="${id}"]`);
   const form = view.querySelector("form");
   const facts=new Map(),about=el("about");
@@ -230,6 +279,38 @@ export function initProfile({auth, db, compressImage, onPayFee}) {
   form.append(footer);
 
   let user=null, data={}, ready=false, dirty=false, busy=false, photoBusy=false, loading=false, pendingPhoto="", currentTab="about", generation=0, oldOverflow="", opener=null, renderedAvatarKey=null, loadFailed=false;
+  // A page visit may show at most one reminder per signed-in account. No
+  // identifier, dismissal state, or profile data is persisted to storage.
+  const checkedThisVisit=new Set();
+  let profileOpenVersion=0,reminderSession=null;
+  function dismissCompletionReminder(owner=null,{restoreFocus=true}={}){
+    if(!reminderSession||(owner&&reminderSession.owner!==owner))return;
+    const {previousOverflow,previousFocus}=reminderSession;reminderSession=null;
+    if(reminder.open)reminder.close();
+    reminder.querySelector("#pfReminderMissing").replaceChildren();reminder.querySelector("#pfReminderPercent").textContent="";reminder.querySelector("#pfReminderBar").value=0;
+    document.body.style.overflow=previousOverflow;
+    if(restoreFocus&&previousFocus?.isConnected)previousFocus.focus({preventScroll:true});
+  }
+  reminder.addEventListener("cancel",event=>{event.preventDefault();dismissCompletionReminder();});
+  reminder.addEventListener("keydown",event=>{
+    if(event.key!=="Tab")return;
+    const buttons=[...reminder.querySelectorAll("button:not(:disabled)")];
+    if(!buttons.length)return;
+    if(event.shiftKey&&document.activeElement===buttons[0]){event.preventDefault();buttons.at(-1).focus();}
+    else if(!event.shiftKey&&document.activeElement===buttons.at(-1)){event.preventDefault();buttons[0].focus();}
+  });
+  reminder.addEventListener("close",()=>dismissCompletionReminder());
+  reminder.querySelector("#pfReminderLater").onclick=()=>dismissCompletionReminder();
+  reminder.querySelector("#pfReminderEdit").onclick=()=>{
+    const session=reminderSession;
+    if(!session||user!==session.owner||auth.currentUser!==session.owner||!session.eligible()){dismissCompletionReminder();return;}
+    const {profileData,firstMissing}=session;
+    dismissCompletionReminder(null,{restoreFocus:false});
+    data=profileData;ready=true;loadFailed=false;fill();render();
+    openProfile("edit");
+    const target=form.elements[firstMissing];
+    if(target&&!target.disabled&&target.getClientRects().length){target.scrollIntoView({block:"center",behavior:"auto"});target.focus({preventScroll:true});}
+  };
   const visible=()=>!view.classList.contains("hidden");
   const say=(text,tone="info")=>{const msg=el("msg");msg.textContent=text;msg.dataset.tone=tone;msg.classList.toggle("hidden",!text);};
   const alertError=(text)=>{say(text,"error");el("msg").scrollIntoView({block:"nearest"});};
@@ -273,8 +354,7 @@ export function initProfile({auth, db, compressImage, onPayFee}) {
       if(photoOK(data.photo)){const img=new Image();img.src=data.photo;img.alt="প্রোফাইল ছবি";img.width=70;img.height=70;img.decoding="async";avatar.replaceChildren(img);}
       else avatar.textContent=initial;
     }
-    const count=FIELDS.filter(([k])=>String(data[k]||"").trim()).length+(photoOK(data.photo)?1:0);
-    const pct=Math.round(count/(FIELDS.length+1)*100);
+    const pct=profileCompletionPercent(data);
     el("bar").value=pct;el("pct").textContent=pct+"%";
     el("completionHint").textContent=pct===100?"আপনার প্রোফাইল সম্পূর্ণ!":"চাইলে বাকি তথ্য পূরণ করুন।";
     for(const [k] of FIELDS){const dd=facts.get(k),value=data[k]||"যোগ করা হয়নি";if(dd.textContent!==value)dd.textContent=value;dd.classList.toggle("pf-empty",!data[k]);}
@@ -400,15 +480,49 @@ export function initProfile({auth, db, compressImage, onPayFee}) {
     }
   });
   onAuthStateChanged(auth,u=>{
-    generation++;close();user=u;data={};ready=false;dirty=false;busy=false;photoBusy=false;loading=false;loadFailed=false;renderedAvatarKey=null;
+    generation++;dismissCompletionReminder(null,{restoreFocus:false});close();user=u;data={};ready=false;dirty=false;busy=false;photoBusy=false;loading=false;loadFailed=false;renderedAvatarKey=null;
     el("avatar").replaceChildren();for(const key of ["title","sub","email","accountEmail","uid","verification"])el(key).textContent="";
     for(const dd of facts.values()){dd.textContent="যোগ করা হয়নি";dd.classList.add("pf-empty");}
     el("bar").value=0;el("pct").textContent="0%";el("completionHint").textContent="প্রয়োজনীয় তথ্য পূরণ করুন";form.reset();clearPreview();say("");syncControls();
   });
-  return ()=>{
+  function openProfile(initialTab="about"){
     if(!user)return;
-    if(!visible()){opener=document.activeElement;oldOverflow=document.body.style.overflow;view.classList.remove("hidden");document.body.style.overflow="hidden";view.scrollTop=0;showTab("about",{scroll:false});view.focus();}
+    profileOpenVersion++;checkedThisVisit.add(user.uid);
+    dismissCompletionReminder(null,{restoreFocus:false});
+    if(!visible()){opener=document.activeElement;oldOverflow=document.body.style.overflow;view.classList.remove("hidden");document.body.style.overflow="hidden";view.scrollTop=0;showTab(initialTab==="edit"?"edit":"about",{scroll:false});view.focus();}
     if(ready){if(!dirty)fill();render();return;}
     data={};render();load();
+  }
+  openProfile.considerCompletion=async(owner,registration,eligible)=>{
+    // Only the authenticated owner, with a fresh successful student and role
+    // lookup from app.js, can be considered. Never treat failed or cached-only
+    // reads as proof that their profile is incomplete.
+    if(!owner||owner!==user||owner!==auth.currentUser||!registration?.exists()||registration.metadata?.fromCache||!eligible()||checkedThisVisit.has(owner.uid))return;
+    checkedThisVisit.add(owner.uid);
+    const token=generation,openVersion=profileOpenVersion;
+    try{
+      const saved=await getDocFromServer(doc(db,"profiles",owner.uid));
+      if(generation!==token||profileOpenVersion!==openVersion||user!==owner||auth.currentUser!==owner||!eligible()||visible())return;
+      const base=registration.data();
+      const profileData={name:base.name,phone:base.phone,...(saved.exists()?saved.data():{})};
+      const missing=missingProfileBasics(profileData);
+      if(!missing.length)return;
+      // Don't interrupt another dialog or a student already entering data.
+      if(document.querySelector("dialog[open]")||!document.getElementById("loginModal")?.classList.contains("hidden")||document.activeElement?.matches("input,select,textarea,[contenteditable]"))return;
+      const pct=profileCompletionPercent(profileData);
+      reminder.querySelector("#pfReminderPercent").textContent=pct+"%";
+      reminder.querySelector("#pfReminderBar").value=pct;
+      const list=reminder.querySelector("#pfReminderMissing");list.replaceChildren();
+      for(const item of missing){const li=document.createElement("li");li.textContent=item.label+(item.required?" (আবশ্যক)":" (ঐচ্ছিক)");list.append(li);}
+      reminderSession={owner,profileData,firstMissing:missing[0].key,eligible,previousFocus:document.activeElement,previousOverflow:document.body.style.overflow};
+      try{reminder.showModal();document.body.style.overflow="hidden";}
+      catch(err){dismissCompletionReminder(null,{restoreFocus:false});console.warn("Profile reminder unavailable",err.code||err.name);}
+    }catch(err){
+      // Missing permission, connection, or a failed profile read is not an
+      // incomplete profile; manual profile opening keeps its existing errors.
+      console.warn("Profile reminder check unavailable",err.code||err.name);
+    }
   };
+  openProfile.dismissCompletionReminder=(owner)=>dismissCompletionReminder(owner,{restoreFocus:false});
+  return openProfile;
 }

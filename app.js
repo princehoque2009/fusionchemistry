@@ -474,7 +474,7 @@ onAuthStateChanged(auth,async user=>{
   $("openLogin").textContent=isAdmin?"অ্যাডমিন প্যানেল":"আমার অ্যাকাউন্ট";
   document.querySelector('nav a[href="#portal"]').textContent=isAdmin?"অ্যাডমিন পোর্টাল":"আমার পোর্টাল";
   if(currentUser!==user)return;
-  const stopRecords=isAdmin?watchAdmin():watchStudent(),stopFeature=watchAdmissionFeature(user),stopMonthlyGuard=watchMonthlyPaymentGuard(user);
+  const stopRecords=isAdmin?watchAdmin():watchStudent(s,a),stopFeature=watchAdmissionFeature(user),stopMonthlyGuard=watchMonthlyPaymentGuard(user);
   stopUser=()=>{stopRecords();stopFeature();stopMonthlyGuard();};
   if(isAdmin)startPublicCollection(2);
   if(publicSnaps)renderPublic(publicSnaps);
@@ -482,10 +482,17 @@ onAuthStateChanged(auth,async user=>{
  }catch(err){failPortalLoading(user,err);}
 });
 
-function watchStudent(){
+function watchStudent(registration,role){
  const owner=currentUser;
+ let streamFailed=false;
  const mine=name=>query(collection(db,name),where("uid","==",owner.uid));
- return live([mine("admissions"),mine("fees"),mine("paymentSubmissions")],snaps=>{if(currentUser===owner&&!isAdmin){studentLatest=snaps;renderStudent(snaps);finishPortalLoading(owner);}},e=>{if(currentUser===owner)failPortalLoading(owner,e);});
+ const reminderEligible=()=>currentUser===owner&&auth.currentUser===owner&&!isAdmin&&!streamFailed&&owner.email!==ADMIN_EMAIL&&!!role&&!role.metadata?.fromCache;
+ return live([mine("admissions"),mine("fees"),mine("paymentSubmissions")],snaps=>{
+  if(currentUser===owner&&!isAdmin){
+   studentLatest=snaps;renderStudent(snaps);finishPortalLoading(owner);
+   if(reminderEligible())openProfile.considerCompletion(owner,registration,reminderEligible);
+  }
+ },e=>{streamFailed=true;if(currentUser===owner){openProfile.dismissCompletionReminder(owner);failPortalLoading(owner,e);}});
 }
 const isAdmissionFee=f=>f?.kind==="admission";
 function amountDue(f){return Math.max(0,Math.round((Number(f.amount||0)-Number(f.paidAmount||0))*100)/100);}
