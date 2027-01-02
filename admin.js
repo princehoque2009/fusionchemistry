@@ -21,10 +21,10 @@ const photoSrc=v=>typeof v==="string" && /^data:image\/jpeg;base64,[A-Za-z0-9+/=
 const btn=(label,act,id,kind="ghost",extra="")=>`<button type="button" class="adm-btn ${kind}" data-admin-action="${act}" data-record="${e(id)}" ${extra}>${label}</button>`;
 const facts=items=>`<dl>${items.map(([label,value])=>`<div><dt>${e(label)}</dt><dd>${e(value||"—")}</dd></div>`).join("")}</dl>`;
 
-export function initAdminDashboard({root,onAdmission,onAdmissionFee,onEnableAdmissionFeature,onEnableMonthlyPaymentGuard,onPayment,onInvoice,onAcknowledgement,onProfile,onStudentProfile,onNotify}) {
+export function initAdminDashboard({root,onAdmission,onAdmissionFee,onEnableAdmissionFeature,onEnableMonthlyPaymentGuard,onPayment,onInvoice,onAcknowledgement,onProfile,onStudentProfile,onLoadOlderPhotos,onNotify}) {
   const $=id=>root.querySelector("#"+id);
   const todayMonth=monthBD();
-  let data={students:[],admissions:[],payments:[],fees:[]},published=[],ready=false,active="overview",loadingRecords=new Set(),authVersion=0,detailVersion=0,admissionFeature={available:false,enabled:false,loading:true},monthlyPaymentGuard={available:false,enabled:false,legacy:false,loading:true};
+  let data={students:[],admissions:[],payments:[],fees:[]},published=[],morePhotos=false,loadingPhotos=false,publishedLimit=40,ready=false,active="overview",loadingRecords=new Set(),authVersion=0,detailVersion=0,admissionFeature={available:false,enabled:false,loading:true},monthlyPaymentGuard={available:false,enabled:false,legacy:false,loading:true};
   const studentId=s=>s.uid||s.id;
   const studentFor=uid=>data.students.find(s=>studentId(s)===uid);
   const studentName=uid=>studentFor(uid)?.name||"নাম পাওয়া যায়নি";
@@ -138,8 +138,11 @@ export function initAdminDashboard({root,onAdmission,onAdmissionFee,onEnableAdmi
   function renderPublished(){
     const categories=[["notices","নোটিশ"],["news","খবর"],["galleryPhotos","ছবি"],["galleryVideos","ভিডিও"],["liveClasses","লাইভ ক্লাস"]];
     $("adminContentCounts").innerHTML=categories.map(([key,label],i)=>`<div><strong>${published[i]?.length||0}</strong>${label}</div>`).join("");
-    const list=categories.flatMap(([key,label],i)=>(published[i]||[]).map(x=>({category:key,label,...x}))).sort(recent).slice(0,40);
-    $("adminPublishedList").innerHTML=list.length?list.map(x=>`<div class="adm-list-pair"><div><strong>${e(x.title||"শিরোনাম নেই")}</strong><p class="adm-muted">${e(x.label)} · ${date(x.createdAt)}</p></div><button type="button" class="adm-btn danger" data-del="${e(x.category)}/${e(x.id)}">মুছুন</button></div>`).join(""):empty("এখনো কোনো কনটেন্ট প্রকাশিত হয়নি।");
+    const all=categories.flatMap(([key,label],i)=>(published[i]||[]).map(x=>({...x,category:key,label}))).sort(recent);
+    const list=all.slice(0,publishedLimit);
+    $("adminPublishedList").innerHTML=list.length?list.map(x=>`<div class="adm-list-pair"><div><strong>${e(x.title||"শিরোনাম নেই")}</strong><p class="adm-muted">${e(x.label)} · ${date(x.createdAt)}</p></div><div class="adm-actions"><button type="button" class="adm-btn ghost" data-edit="${e(x.category)}/${e(x.id)}">সম্পাদনা</button><button type="button" class="adm-btn danger" data-del="${e(x.category)}/${e(x.id)}">মুছুন</button></div></div>`).join(""):empty("এখনো কোনো কনটেন্ট প্রকাশিত হয়নি।");
+    if(all.length>list.length) $("adminPublishedList").insertAdjacentHTML("beforeend",'<button type="button" class="adm-btn ghost fcc-more-content" data-admin-action="more-published">আরও কনটেন্ট দেখুন</button>');
+    if(morePhotos) $("adminPublishedList").insertAdjacentHTML("beforeend",'<button type="button" class="adm-btn ghost fcc-more-content" data-admin-action="older-photos"'+(loadingPhotos?' disabled>ছবি লোড হচ্ছে…':'>পুরোনো ছবি দেখুন')+'</button>');
   }
   function renderTab(name){
     if(name==="overview")renderOverview();
@@ -156,7 +159,7 @@ export function initAdminDashboard({root,onAdmission,onAdmissionFee,onEnableAdmi
     data={students:snapshots[0],admissions:snapshots[1],payments:snapshots[2],fees:snapshots[3]};ready=true;statusMsg();
     renderOverview();if(active!=="overview"&&active!=="content")renderTab(active);
   }
-  function setPublished(items){published=items;if(active==="content")renderPublished();}
+  function setPublished(items,more=false,loading=false){published=items;morePhotos=more;loadingPhotos=loading;if(active==="content")renderPublished();}
   function showDetail(title,subtitle,html){
     detailVersion++;
     $("adminDetailTitle").textContent=title;$("adminDetailSubtitle").textContent=subtitle;$("adminDetailBody").innerHTML=html;
@@ -234,6 +237,8 @@ export function initAdminDashboard({root,onAdmission,onAdmissionFee,onEnableAdmi
     const tabBtn=ev.target.closest("[data-admin-tab]");if(tabBtn){tab(tabBtn.dataset.adminTab);return;}
     const b=ev.target.closest("[data-admin-action]");if(!b||b.disabled||(!ready&&b.dataset.adminAction!=="enable-admission-feature"))return;
     const act=b.dataset.adminAction,id=b.dataset.record;
+    if(act==="more-published"){publishedLimit+=40;renderPublished();return;}
+    if(act==="older-photos"){publishedLimit+=24;await onLoadOlderPhotos?.();return;}
     if(act==="enable-admission-feature"){
       if(!admissionFeature.available||admissionFeature.enabled||!confirm("ভর্তি ফি ও পেমেন্ট ব্যবস্থা চালু করবেন?"))return;
       b.disabled=true;try{await onEnableAdmissionFeature();}finally{b.disabled=false;}return;
@@ -273,7 +278,7 @@ export function initAdminDashboard({root,onAdmission,onAdmissionFee,onEnableAdmi
   $("adminProfileBtn").onclick=onProfile;$("adminCloseDetail").onclick=()=>$("adminDetailDialog").close();
   $("adminDetailDialog").addEventListener("close",()=>{detailVersion++;$("adminDetailBody").replaceChildren();});
   function clear(){
-    authVersion++;detailVersion++;ready=false;admissionFeature={available:false,enabled:false,loading:true};monthlyPaymentGuard={available:false,enabled:false,legacy:false,loading:true};renderAdmissionFeature();data={students:[],admissions:[],payments:[],fees:[]};published=[];loadingRecords.clear();
+    authVersion++;detailVersion++;ready=false;admissionFeature={available:false,enabled:false,loading:true};monthlyPaymentGuard={available:false,enabled:false,legacy:false,loading:true};renderAdmissionFeature();data={students:[],admissions:[],payments:[],fees:[]};published=[];morePhotos=false;loadingPhotos=false;publishedLimit=40;loadingRecords.clear();
     for(const id of ["adminAdmissionSearch","adminStudentSearch","adminFeeSearch","adminPaymentSearch"])$(id).value="";
     $("adminAdmissionFilter").value="pending";$("adminPaymentFilter").value="pending";$("adminPaymentMethod").value="all";$("adminFeeFilterStatus").value="all";
     $("adminFeeFilterMonth").value=todayMonth;$("feeForm").reset();$("adminFeeMonth").value=todayMonth;root.querySelectorAll(".admin-content-grid form").forEach(f=>f.reset());$("contentMessage").textContent="";

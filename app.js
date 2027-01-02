@@ -1,9 +1,10 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, sendEmailVerification, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
-import { getFirestore, doc, setDoc, getDoc, getDocFromServer, addDoc, collection, query, where, getDocs, getDocsFromServer, updateDoc, serverTimestamp, runTransaction, orderBy, limit, onSnapshot, deleteDoc } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+import { getFirestore, doc, setDoc, getDoc, getDocFromServer, addDoc, collection, query, where, getDocs, getDocsFromServer, updateDoc, serverTimestamp, runTransaction, orderBy, startAfter, limit, onSnapshot, deleteDoc } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 
 import { initProfile } from "./profile.js";
 import { initAdminDashboard } from "./admin.js";
+import { initContentEditor, isContentCollection } from "./content-editor.js";
 import { invoiceAvailable, invoiceButton, confirmedReceipt, openInvoice, closeInvoice } from "./invoice.js";
 import { validateSignupForm, validateAdmissionForm } from "./site-ui.js";
 import { acknowledgementAvailable, acknowledgementButton, confirmedApplication, downloadApplicationAcknowledgement } from "./admission-acknowledgement.js";
@@ -287,6 +288,31 @@ function youtubeEmbed(url){
 const publicSnaps=Array(contentCollections.length).fill(null),publicStarted=new Set();
 const publicMarkup=new Map(),publicNodes=new Map();
 let photoObserver=null;
+let olderPhotos=new Map(),olderPhotoCursor=null,olderPhotoEnded=false,olderPhotoLoading=false;
+const activeContentAdmin=()=>currentUser&&auth.currentUser===currentUser&&isAdmin?currentUser:null;
+function updatePublishedAdmin(){
+ if(!activeContentAdmin())return;
+ const records=publicSnaps.map(s=>s?s.docs.map(d=>({...d.data(),id:d.id})):[]);
+ const photos=new Map(olderPhotos);
+ for(const photo of records[2])photos.set(photo.id,photo);
+ records[2]=[...photos.values()];
+ const more=!olderPhotoEnded&&publicSnaps[2]?.docs.length===24;
+ adminUI.setPublished(records,Boolean(more),olderPhotoLoading);
+}
+async function loadOlderPhotos(){
+ const owner=activeContentAdmin();
+ if(!owner||olderPhotoLoading||olderPhotoEnded||!publicSnaps[2]?.docs.length)return;
+ const cursor=olderPhotoCursor||publicSnaps[2].docs.at(-1);
+ olderPhotoLoading=true;updatePublishedAdmin();
+ try{
+  const page=await getDocsFromServer(query(collection(db,"galleryPhotos"),orderBy("createdAt","desc"),startAfter(cursor),limit(24)));
+  if(activeContentAdmin()!==owner)return;
+  for(const d of page.docs)olderPhotos.set(d.id,{...d.data(),id:d.id});
+  if(page.docs.length)olderPhotoCursor=page.docs.at(-1);
+  olderPhotoEnded=page.docs.length<24;
+ }catch(err){if(activeContentAdmin()===owner)toast(friendly(err));}
+ finally{if(activeContentAdmin()===owner){olderPhotoLoading=false;updatePublishedAdmin();}}
+}
 function setPublicHTML(id,html){
  const target=$(id);if(!target)return;target.setAttribute("aria-busy","false");
  if(publicMarkup.get(id)===html)return;
@@ -332,17 +358,41 @@ function openGalleryVideo(button){
 }
 document.addEventListener("click",e=>{const button=e.target.closest("button[data-video-embed]");if(button)openGalleryVideo(button);});
 
-// Delete button, shown only to the admin, on everything the admin can publish.
-function delBtn(collectionName,id){return isAdmin?`<button type="button" class="btn small outline" data-del="${collectionName}/${esc(id)}">মুছুন</button>`:"";}
+// Both actions are visible only to the authenticated admin; Firestore enforces permissions.
+function delBtn(collectionName,id){return isAdmin?`<span class="fcc-content-actions"><button type="button" class="btn small outline" data-edit="${collectionName}/${esc(id)}">সম্পাদনা</button><button type="button" class="btn small outline" data-del="${collectionName}/${esc(id)}">মুছুন</button></span>`:"";}
 document.addEventListener("click",async e=>{
- const b=e.target.closest("[data-del]");if(!b||!isAdmin||!confirm("এটি মুছে ফেলবেন?"))return;
- const [name,id]=b.dataset.del.split("/");
- try{await deleteDoc(doc(db,name,id));toast("মুছে ফেলা হয়েছে।");}catch(err){toast(friendly(err));}
+ const edit=e.target.closest("[data-edit]"),b=e.target.closest("[data-del]");
+ const owner=activeContentAdmin();if(!owner||(!edit&&!b))return;
+ const [name,id]=(edit?.dataset.edit||b?.dataset.del||"").split("/");
+ if(!isContentCollection(name)||!id)return;
+ if(edit){contentEditor.open(name,id);return;}
+ if(!confirm("এটি মুছে ফেলবেন?")||activeContentAdmin()!==owner)return;
+ try{await deleteDoc(doc(db,name,id));if(activeContentAdmin()===owner){if(name==="galleryPhotos"){olderPhotos.delete(id);updatePublishedAdmin();}toast("মুছে ফেলা হয়েছে।");}}catch(err){if(activeContentAdmin()===owner)toast(friendly(err));}
+});
+const contentEditor=initContentEditor({
+ activeAdmin:activeContentAdmin,
+ read:async(name,id)=>{const snap=await getDocFromServer(doc(db,name,id));return snap.exists()?snap.data():null;},
+ save:async(name,id,owner,base,changes)=>{
+  if(activeContentAdmin()!==owner||!isContentCollection(name))throw new Error("শুধু অ্যাডমিন এই কাজ করতে পারবেন।");
+  // Update the original document, keeping its ID, original author and publication date.
+  // Refuse a stale edit if another administrator changed the same record meanwhile.
+  const ref=doc(db,name,id);
+  await runTransaction(db,async tx=>{
+   const latest=await tx.get(ref);
+   if(activeContentAdmin()!==owner)throw new Error("আবার লগইন করুন।");
+   if(!latest.exists())throw new Error("এই কনটেন্টটি আর নেই।");
+   const current=latest.data();
+   if(Object.keys(changes).some(k=>String(current[k]??"")!==String(base[k]??"")))throw new Error("কনটেন্টটি ইতিমধ্যে পরিবর্তিত হয়েছে। বন্ধ করে আবার সম্পাদনা করুন।");
+   tx.update(ref,{...changes,updatedAt:serverTimestamp(),updatedBy:owner.uid});
+  });
+ },
+ compressImage,imageSrc,safeUrl,youtubeEmbed,friendly,onNotify:toast,
+ onSaved:(name,id,data)=>{if(name==="galleryPhotos"&&olderPhotos.has(id)){olderPhotos.set(id,{...data,id});updatePublishedAdmin();}}
 });
 const mediaStates={"photo":{"title":"এখনো কোনো ছবি নেই","description":"ক্লাস ও শিক্ষার্থী কার্যক্রমের ছবি এখানে প্রকাশ করা হবে।","icon":"<svg aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.55\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\"/><circle cx=\"9\" cy=\"9\" r=\"2\"/><path d=\"m21 15-5-5L5 21\"/></svg>"},"video":{"title":"এখনো কোনো ভিডিও নেই","description":"নতুন শিক্ষামূলক ভিডিও প্রকাশ হলে এখানে দেখা যাবে।","icon":"<svg aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.55\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><path d=\"m10 9 5 3-5 3z\"/></svg>"},"live":{"title":"এখন কোনো লাইভ ক্লাস নির্ধারিত নেই","description":"নতুন ক্লাসের সময়সূচি প্রকাশ হলে এখানেই দেখা যাবে।","icon":"<svg aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.55\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"5\" width=\"14\" height=\"14\" rx=\"2\"/><path d=\"m17 10 4-2v8l-4-2\"/><path d=\"M8 9h4m-4 4h4\"/></svg>"},"error":{"title":"তথ্য লোড করা যায়নি","description":"কিছুক্ষণ পর আবার চেষ্টা করুন।","icon":"<svg aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.55\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v6m0 4h.01\"/></svg>"}};
 function mediaState(kind){const state=mediaStates[kind]||mediaStates.error;return `<div class="media-state${kind==="error"?" media-state-error":""}" role="status"><span class="media-state-icon">${state.icon}</span><strong>${state.title}</strong><p>${state.description}</p></div>`;}
 function renderPublic(snaps,changedIndex=null){
- if(isAdmin)adminUI.setPublished(snaps.map(s=>s?s.docs.map(d=>({...d.data(),id:d.id})):[]));
+ if(isAdmin)updatePublishedAdmin();
  const render=(i,draw)=>{if(snaps[i]&&(changedIndex===null||changedIndex===i))draw(snaps[i].docs);};
  render(0,docs=>setPublicCards("publicNotices",docs,"এখনো কোনো নোটিশ প্রকাশ করা হয়নি।",d=>{
   const x=d.data();return {markup:`<article class="public-item"><b>${esc(x.title)}</b><p>${esc(x.body||"")}</p><small>${x.createdAt?.toDate?.().toLocaleDateString("bn-BD")||""}</small><span data-public-admin></span></article>`,adminMarkup:delBtn("notices",d.id)};
@@ -409,7 +459,7 @@ $("liveForm").addEventListener("submit",async e=>{const form=e.currentTarget;
  e.preventDefault();try{adminOnly();const f=new FormData(e.currentTarget),url=safeUrl(f.get("url"));if(!url)throw new Error("সঠিক https ক্লাস লিংক দিন।");await addDoc(collection(db,"liveClasses"),{title:String(f.get("title")).trim(),date:String(f.get("date")),url,details:String(f.get("details")||"").trim(),createdAt:serverTimestamp(),createdBy:currentUser.uid});form.reset();message("contentMessage","লাইভ ক্লাস প্রকাশ হয়েছে।");}catch(err){message("contentMessage",friendly(err),true);}
 });
 const openProfile=initProfile({auth,db,compressImage,onPayFee:openStudentPayment});
-const adminUI=initAdminDashboard({root:$("adminArea"),onAdmission:reviewAdmission,onAdmissionFee:assignAdmissionFee,onEnableAdmissionFeature:enableAdmissionFeature,onEnableMonthlyPaymentGuard:enableMonthlyPaymentGuard,onPayment:reviewPayment,onInvoice:showPaymentInvoice,onAcknowledgement:showApplicationAcknowledgement,onProfile:openProfile,onStudentProfile:readAdminStudentProfile,onNotify:toast});
+const adminUI=initAdminDashboard({root:$("adminArea"),onAdmission:reviewAdmission,onAdmissionFee:assignAdmissionFee,onEnableAdmissionFeature:enableAdmissionFeature,onEnableMonthlyPaymentGuard:enableMonthlyPaymentGuard,onPayment:reviewPayment,onInvoice:showPaymentInvoice,onAcknowledgement:showApplicationAcknowledgement,onProfile:openProfile,onStudentProfile:readAdminStudentProfile,onLoadOlderPhotos:loadOlderPhotos,onNotify:toast});
 watchPublic();
 window.appReady=true;
 
@@ -441,6 +491,7 @@ function failPortalLoading(owner,err){
 }
 onAuthStateChanged(auth,async user=>{
  showAuthState(user);
+ contentEditor.clear();olderPhotos.clear();olderPhotoCursor=null;olderPhotoEnded=false;olderPhotoLoading=false;
  closeInvoice();
  clearAdmissionAck();message("admissionMessage","");
  currentUser=user; isAdmin=false;

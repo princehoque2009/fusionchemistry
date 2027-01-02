@@ -494,16 +494,18 @@ export function initProfile({auth, db, compressImage, onPayFee}) {
     data={};render();load();
   }
   openProfile.considerCompletion=async(owner,registration,eligible)=>{
-    // Only the authenticated owner, with a fresh successful student and role
-    // lookup from app.js, can be considered. Never treat failed or cached-only
-    // reads as proof that their profile is incomplete.
-    if(!owner||owner!==user||owner!==auth.currentUser||!registration?.exists()||registration.metadata?.fromCache||!eligible()||checkedThisVisit.has(owner.uid))return;
+    // Only the authenticated owner, with a fresh successful registration and
+    // role lookup from app.js, can be considered. A successfully read but absent
+    // registration document is normal for some legacy Firebase Auth accounts:
+    // the portal already treats those non-admin accounts as students.
+    // Never treat a failed or cached-only read as proof of incompleteness.
+    if(!owner||owner!==user||owner!==auth.currentUser||!registration||registration.metadata?.fromCache||!eligible()||checkedThisVisit.has(owner.uid))return;
     checkedThisVisit.add(owner.uid);
     const token=generation,openVersion=profileOpenVersion;
     try{
       const saved=await getDocFromServer(doc(db,"profiles",owner.uid));
       if(generation!==token||profileOpenVersion!==openVersion||user!==owner||auth.currentUser!==owner||!eligible()||visible())return;
-      const base=registration.data();
+      const base=registration.exists()?registration.data():{};
       const profileData={name:base.name,phone:base.phone,...(saved.exists()?saved.data():{})};
       const missing=missingProfileBasics(profileData);
       if(!missing.length)return;

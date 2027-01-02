@@ -500,3 +500,28 @@ body .payment-dialog input[type="file"]::file-selector-button {
   #adminArea .adm-nav { position: static; }
   #adminArea .adm-panel { scroll-margin-top: calc(var(--site-header-height,80px) + 12px); }
 }
+
+/* Admin content editing, shared by the content list and public card actions. */
+.fcc-content-actions{display:inline-flex;flex-wrap:wrap;gap:6px;margin:7px 0;align-items:center}
+.fcc-content-actions .btn{min-height:34px;white-space:nowrap}
+.fcc-more-content{display:inline-flex;margin:12px 8px 0 0}
+.fcc-content-editor{width:min(520px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;border:1px solid #dce5ee;border-radius:20px;padding:0;background:#fff;color:#17324d;box-shadow:0 18px 52px #142c4b30;box-sizing:border-box;font:inherit}
+.fcc-content-editor::backdrop{background:#142c4b90}
+.fcc-content-editor header{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:20px 22px 15px;border-bottom:1px solid #e6edf3;position:sticky;top:0;background:white;z-index:1}
+.fcc-content-editor h2{font-size:22px;line-height:1.35;margin:0;color:#17324d}
+.fcc-editor-kicker{font-size:12px;color:#5e7386;margin:0 0 4px}
+.fcc-editor-close{background:#f1f5f9;border:0;border-radius:50%;width:36px;height:36px;flex:none;font-size:24px;color:#24435d;cursor:pointer}
+.fcc-content-editor form{padding:18px 22px 22px;margin:0;display:grid;gap:12px}
+.fcc-editor-fields{display:grid;gap:13px;min-width:0}
+.fcc-editor-fields label{display:block;font-weight:600;font-size:14px;color:#324e69;min-width:0}
+.fcc-editor-fields :is(input,textarea){width:100%;box-sizing:border-box;display:block;margin-top:5px;padding:11px 12px;border-radius:12px;border:1px solid #cfdae5;font:inherit;color:#17324d;background:#fff;min-width:0}
+.fcc-editor-fields textarea{resize:vertical;min-height:100px}
+.fcc-editor-fields input[type=file]{font-size:13px}
+.fcc-editor-photo{width:100%;max-height:210px;object-fit:contain;background:#f5f8fc;border-radius:12px;border:1px solid #e2eaf1}
+.fcc-editor-hint,.fcc-editor-status{font-size:13px;margin:0;color:#577087;overflow-wrap:anywhere}
+.fcc-editor-status.error{color:#a92626}.fcc-editor-status:empty{display:none}
+.fcc-content-editor footer{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;background:white;padding:0;margin:0}
+.fcc-content-editor footer .btn{min-height:44px;flex:1;white-space:normal}
+.fcc-content-editor :focus-visible{outline:2px solid #087fbd;outline-offset:2px}
+.fcc-content-editor button:disabled{opacity:.55;cursor:default}
+@media(max-width:390px){.fcc-content-editor{border-radius:15px}.fcc-content-editor header{padding:15px}.fcc-content-editor form{padding:15px}.fcc-content-editor footer .btn{flex-basis:100%}}
